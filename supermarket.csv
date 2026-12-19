@@ -1,0 +1,17 @@
+
+Product_ID,Product_Name,Category,Price,Stock,Offer,Description
+P001,Rice 5kg,Groceries,350,50,5%,Premium Ponni Rice
+P002,Sugar 1kg,Groceries,48,100,0%,White Sugar
+P003,Oil 1L,Cooking Oil,145,40,10%,Sunflower Cooking Oil
+P004,Milk 1L,Dairy,60,30,0%,Fresh Cow Milk
+P005,Biscuits,Snacks,25,80,5%,Chocolate Biscuits
+P006,Soap,Personal Care,40,60,0%,Bathing Soap
+P007,Shampoo,Personal Care,120,25,10%,Hair Shampoo
+P008,Tea Powder 250g,Beverages,110,35,5%,Premium Tea Powder
+P009,Coffee 200g,Beverages,150,20,0%,Instant Coffee
+P010,Toothpaste,Personal Care,95,45,5%,Mint Toothpaste
+P011,Wheat Flour 1kg,Groceries,55,50,0%,Whole Wheat Flour
+P012,Detergent 1kg,Household,90,30,10%,Washing Powder
+P013,Eggs 12pcs,Dairy,90,25,0%,Farm Fresh Eggs
+P014,Apple 1kg,Fruits,180,20,5%,Fresh Apples
+P015,Banana 1kg,Fruits,60,35,0%,Fresh Bananas
