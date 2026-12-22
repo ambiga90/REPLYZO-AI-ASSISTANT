@@ -1,10 +1,11 @@
+
 import os
 import streamlit as st
 from google import genai
 
 
 def get_api_key():
-    """Get Gemini API key from Streamlit Secrets or environment."""
+    """Read Gemini API key securely."""
 
     try:
         api_key = st.secrets.get("GEMINI_API_KEY")
@@ -19,7 +20,7 @@ def get_api_key():
             return str(api_key).strip()
 
     except Exception as error:
-        print("Secrets reading error:", repr(error))
+        print("Secrets Error:", repr(error))
 
     return os.getenv("GEMINI_API_KEY", "").strip()
 
@@ -29,16 +30,14 @@ def generate_ai_response(
     products_context="",
     conversation_history=None
 ):
-    """Generate Tamil, English or Tanglish responses using Gemini."""
+    """Generate Tamil, English and Tanglish responses."""
 
     api_key = get_api_key()
 
     if not api_key:
-        print("Gemini API Error: API key not found.")
-
         return (
-            "Gemini API Key கிடைக்கவில்லை. "
-            "Streamlit Secrets-ஐ சரிபார்க்கவும்."
+            "API KEY NOT FOUND. "
+            "Please check Streamlit Secrets."
         )
 
     if conversation_history is None:
@@ -59,42 +58,35 @@ def generate_ai_response(
         prompt = f"""
 You are REPLYZO AI ASSISTANT.
 
-You are a friendly and intelligent supermarket customer assistant.
+You are a friendly supermarket customer assistant.
 
-YOUR RESPONSIBILITIES:
-1. Understand Tamil questions.
-2. Understand English questions.
-3. Understand Tanglish questions.
-4. Answer naturally in the customer's language.
-5. Help customers with supermarket-related questions.
-6. Explain products, shopping, food and general topics.
-7. Give clear and beginner-friendly answers.
+Understand and respond in:
+1. Tamil
+2. English
+3. Tanglish
 
-IMPORTANT RULES:
-- If the customer speaks Tamil, answer in Tamil.
-- If the customer speaks Tanglish, answer in Tanglish.
-- If the customer speaks English, answer in English.
-- Be polite, helpful and conversational.
-- Do not invent product prices or stock quantities.
-- Use the provided product data for product-related answers.
-- If information is missing, clearly say it is unavailable.
-- Do not claim an order has been placed unless the app confirms it.
-- Do not expose API keys or confidential information.
+RULES:
+- Reply in the customer's language.
+- Be polite and helpful.
+- Give beginner-friendly answers.
+- Never invent product prices or stock.
+- Use the available product data.
+- Never claim an order is placed without confirmation.
+- Do not reveal confidential information.
 
-AVAILABLE SUPERMARKET PRODUCT DATA:
+PRODUCT DATA:
 {products_context}
 
-RECENT CONVERSATION:
+CONVERSATION HISTORY:
 {history_text}
 
 CUSTOMER QUESTION:
 {question}
 
-Give the most helpful answer.
+Give a helpful answer.
 """
 
         print("Gemini request started...")
-        print("Gemini model: gemini-2.5-flash")
 
         response = client.models.generate_content(
             model="gemini-2.5-flash",
@@ -104,24 +96,27 @@ Give the most helpful answer.
         answer = response.text
 
         if answer and answer.strip():
-            print("Gemini response received successfully.")
+            print("Gemini response successful.")
             return answer.strip()
 
-        print("Gemini Error: Empty response received.")
-
-        return (
-            "மன்னிக்கவும்! இப்போது பதில் கிடைக்கவில்லை. "
-            "மீண்டும் முயற்சிக்கவும்."
-        )
+        return "Gemini returned an empty response. Please try again."
 
     except Exception as error:
-        # Full technical error will appear in Streamlit Cloud Logs.
-        print("========== GEMINI API ERROR ==========")
-        print("Error type:", type(error).__name__)
-        print("Error details:", repr(error))
-        print("======================================")
 
+        error_type = type(error).__name__
+        error_details = str(error)
+
+        # Hide API key if it appears in error details.
+        error_details = error_details.replace(
+            api_key, "[HIDDEN]"
+        )
+
+        print("GEMINI API ERROR:", error_type)
+        print("ERROR DETAILS:", error_details)
+
+        # Temporary diagnostic message for chatbot testing.
         return (
-            "மன்னிக்கவும்! Gemini AI-ல் தற்காலிகமாகப் பிரச்சினை உள்ளது. "
-            "சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்."
+            "REPLYZO GEMINI ERROR\n\n"
+            f"Error Type: {error_type}\n\n"
+            f"Error Details: {error_details[:1000]}"
         )
