@@ -1,0 +1,457 @@
+
+{
+  "category": "Products & Information",
+  "version": "1.0",
+  "questions": [
+    {
+      "id": 1,
+      "product": "Rice 5kg",
+      "question": ["Rice price enna?", "What is the price of rice?", "அரிசி விலை என்ன?", "Rice evlo?", "அரிசி எவ்வளவு?"],
+      "answer_type": "price"
+    },
+    {
+      "id": 2,
+      "product": "Rice 5kg",
+      "question": ["Rice stock irukka?", "Is rice available?", "அரிசி இருக்கிறதா?", "Rice available ah?", "அரிசி ஸ்டாக் இருக்கா?"],
+      "answer_type": "stock"
+    },
+    {
+      "id": 3,
+      "product": "Rice 5kg",
+      "question": ["Rice offer enna?", "What is the rice discount?", "அரிசிக்கு என்ன offer?", "Rice discount evlo?", "அரிசி தள்ளுபடி எவ்வளவு?"],
+      "answer_type": "offer"
+    },
+    {
+      "id": 4,
+      "product": "Rice 5kg",
+      "question": ["Rice category enna?", "Which category is rice?", "அரிசி எந்த வகை?", "Rice entha category?", "அரிசி வகை என்ன?"],
+      "answer_type": "category"
+    },
+    {
+      "id": 5,
+      "product": "Rice 5kg",
+      "question": ["Tell me about rice", "Rice details sollu", "அரிசி பற்றி சொல்லுங்கள்", "Rice pathi sollu", "அரிசி விவரம் என்ன?"],
+      "answer_type": "description"
+    },
+    {
+      "id": 6,
+      "product": "Sugar 1kg",
+      "question": ["Sugar price enna?", "What is the sugar price?", "சர்க்கரை விலை என்ன?", "Sakkarai evlo?", "Sugar evlo?"],
+      "answer_type": "price"
+    },
+    {
+      "id": 7,
+      "product": "Sugar 1kg",
+      "question": ["Sugar stock irukka?", "Is sugar available?", "சர்க்கரை இருக்கிறதா?", "Sakkarai stock irukka?", "Sugar available ah?"],
+      "answer_type": "stock"
+    },
+    {
+      "id": 8,
+      "product": "Sugar 1kg",
+      "question": ["Sugar offer enna?", "What is the sugar offer?", "சர்க்கரைக்கு offer இருக்கா?", "Sakkarai discount evlo?", "Sugar discount?"],
+      "answer_type": "offer"
+    },
+    {
+      "id": 9,
+      "product": "Sugar 1kg",
+      "question": ["Sugar category enna?", "Which category is sugar?", "சர்க்கரை எந்த வகை?", "Sugar entha category?", "சர்க்கரை வகை என்ன?"],
+      "answer_type": "category"
+    },
+    {
+      "id": 10,
+      "product": "Sugar 1kg",
+      "question": ["Tell me about sugar", "Sugar details sollu", "சர்க்கரை பற்றி சொல்லுங்கள்", "Sakkarai pathi sollu", "சர்க்கரை விவரம் என்ன?"],
+      "answer_type": "description"
+    },
+    {
+      "id": 11,
+      "product": "Oil 1L",
+      "question": ["Oil price enna?", "What is the oil price?", "எண்ணெய் விலை என்ன?", "Ennai evlo?", "Oil evlo?"],
+      "answer_type": "price"
+    },
+    {
+      "id": 12,
+      "product": "Oil 1L",
+      "question": ["Oil stock irukka?", "Is cooking oil available?", "எண்ணெய் இருக்கிறதா?", "Ennai stock irukka?", "Oil available ah?"],
+      "answer_type": "stock"
+    },
+    {
+      "id": 13,
+      "product": "Oil 1L",
+      "question": ["Oil offer enna?", "What is the oil discount?", "எண்ணெய்க்கு offer என்ன?", "Ennai offer irukka?", "Oil discount evlo?"],
+      "answer_type": "offer"
+    },
+    {
+      "id": 14,
+      "product": "Oil 1L",
+      "question": ["Oil category enna?", "Which category is oil?", "எண்ணெய் எந்த வகை?", "Oil entha category?", "எண்ணெய் வகை என்ன?"],
+      "answer_type": "category"
+    },
+    {
+      "id": 15,
+      "product": "Oil 1L",
+      "question": ["Tell me about oil", "Oil details sollu", "எண்ணெய் பற்றி சொல்லுங்கள்", "Ennai pathi sollu", "எண்ணெய் விவரம் என்ன?"],
+      "answer_type": "description"
+    },
+    {
+      "id": 16,
+      "product": "Milk 1L",
+      "question": ["Milk price enna?", "What is the milk price?", "பால் விலை என்ன?", "Paal evlo?", "Milk evlo?"],
+      "answer_type": "price"
+    },
+    {
+      "id": 17,
+      "product": "Milk 1L",
+      "question": ["Milk stock irukka?", "Is milk available?", "பால் இருக்கிறதா?", "Paal stock irukka?", "Milk available ah?"],
+      "answer_type": "stock"
+    },
+    {
+      "id": 18,
+      "product": "Milk 1L",
+      "question": ["Milk offer enna?", "What is the milk discount?", "பாலுக்கு offer இருக்கா?", "Paal offer irukka?", "Milk discount evlo?"],
+      "answer_type": "offer"
+    },
+    {
+      "id": 19,
+      "product": "Milk 1L",
+      "question": ["Milk category enna?", "Which category is milk?", "பால் எந்த வகை?", "Milk entha category?", "பால் வகை என்ன?"],
+      "answer_type": "category"
+    },
+    {
+      "id": 20,
+      "product": "Milk 1L",
+      "question": ["Tell me about milk", "Milk details sollu", "பால் பற்றி சொல்லுங்கள்", "Paal pathi sollu", "பால் விவரம் என்ன?"],
+      "answer_type": "description"
+    },
+    {
+      "id": 21,
+      "product": "Biscuits",
+      "question": ["Biscuit price enna?", "What is the biscuit price?", "பிஸ்கட் விலை என்ன?", "Biscuit evlo?", "Biscuits price sollu"],
+      "answer_type": "price"
+    },
+    {
+      "id": 22,
+      "product": "Biscuits",
+      "question": ["Biscuits stock irukka?", "Are biscuits available?", "பிஸ்கட் இருக்கிறதா?", "Biscuit available ah?", "பிஸ்கட் ஸ்டாக் இருக்கா?"],
+      "answer_type": "stock"
+    },
+    {
+      "id": 23,
+      "product": "Biscuits",
+      "question": ["Biscuit offer enna?", "What is the biscuit offer?", "பிஸ்கட்டுக்கு offer என்ன?", "Biscuit discount evlo?", "பிஸ்கட் தள்ளுபடி என்ன?"],
+      "answer_type": "offer"
+    },
+    {
+      "id": 24,
+      "product": "Biscuits",
+      "question": ["Biscuits category enna?", "Which category are biscuits?", "பிஸ்கட் எந்த வகை?", "Biscuit entha category?", "பிஸ்கட் வகை என்ன?"],
+      "answer_type": "category"
+    },
+    {
+      "id": 25,
+      "product": "Biscuits",
+      "question": ["Tell me about biscuits", "Biscuit details sollu", "பிஸ்கட் பற்றி சொல்லுங்கள்", "Biscuit pathi sollu", "பிஸ்கட் விவரம் என்ன?"],
+      "answer_type": "description"
+    },
+    {
+      "id": 26,
+      "product": "Soap",
+      "question": ["Soap price enna?", "What is the soap price?", "சோப்பு விலை என்ன?", "Soap evlo?", "Soppu price evlo?"],
+      "answer_type": "price"
+    },
+    {
+      "id": 27,
+      "product": "Soap",
+      "question": ["Soap stock irukka?", "Is soap available?", "சோப்பு இருக்கிறதா?", "Soap available ah?", "சோப்பு ஸ்டாக் இருக்கா?"],
+      "answer_type": "stock"
+    },
+    {
+      "id": 28,
+      "product": "Soap",
+      "question": ["Soap offer enna?", "What is the soap offer?", "சோப்புக்கு offer என்ன?", "Soap discount evlo?", "சோப்பு தள்ளுபடி என்ன?"],
+      "answer_type": "offer"
+    },
+    {
+      "id": 29,
+      "product": "Soap",
+      "question": ["Soap category enna?", "Which category is soap?", "சோப்பு எந்த வகை?", "Soap entha category?", "சோப்பு வகை என்ன?"],
+      "answer_type": "category"
+    },
+    {
+      "id": 30,
+      "product": "Soap",
+      "question": ["Tell me about soap", "Soap details sollu", "சோப்பு பற்றி சொல்லுங்கள்", "Soap pathi sollu", "சோப்பு விவரம் என்ன?"],
+      "answer_type": "description"
+    },
+    {
+      "id": 31,
+      "product": "Shampoo",
+      "question": ["Shampoo price enna?", "What is the shampoo price?", "ஷாம்பு விலை என்ன?", "Shampoo evlo?", "Shampoo rate sollu"],
+      "answer_type": "price"
+    },
+    {
+      "id": 32,
+      "product": "Shampoo",
+      "question": ["Shampoo stock irukka?", "Is shampoo available?", "ஷாம்பு இருக்கிறதா?", "Shampoo available ah?", "ஷாம்பு ஸ்டாக் இருக்கா?"],
+      "answer_type": "stock"
+    },
+    {
+      "id": 33,
+      "product": "Shampoo",
+      "question": ["Shampoo offer enna?", "What is the shampoo offer?", "ஷாம்புக்கு offer என்ன?", "Shampoo discount evlo?", "ஷாம்பு தள்ளுபடி என்ன?"],
+      "answer_type": "offer"
+    },
+    {
+      "id": 34,
+      "product": "Shampoo",
+      "question": ["Shampoo category enna?", "Which category is shampoo?", "ஷாம்பு எந்த வகை?", "Shampoo entha category?", "ஷாம்பு வகை என்ன?"],
+      "answer_type": "category"
+    },
+    {
+      "id": 35,
+      "product": "Shampoo",
+      "question": ["Tell me about shampoo", "Shampoo details sollu", "ஷாம்பு பற்றி சொல்லுங்கள்", "Shampoo pathi sollu", "ஷாம்பு விவரம் என்ன?"],
+      "answer_type": "description"
+    },
+    {
+      "id": 36,
+      "product": "Tea Powder 250g",
+      "question": ["Tea powder price enna?", "What is the tea powder price?", "தேயிலை விலை என்ன?", "Tea powder evlo?", "Tea rate sollu"],
+      "answer_type": "price"
+    },
+    {
+      "id": 37,
+      "product": "Tea Powder 250g",
+      "question": ["Tea powder stock irukka?", "Is tea powder available?", "தேயிலை இருக்கிறதா?", "Tea powder available ah?", "Tea stock irukka?"],
+      "answer_type": "stock"
+    },
+    {
+      "id": 38,
+      "product": "Tea Powder 250g",
+      "question": ["Tea powder offer enna?", "What is the tea offer?", "தேயிலைக்கு offer என்ன?", "Tea discount evlo?", "Tea powder offer irukka?"],
+      "answer_type": "offer"
+    },
+    {
+      "id": 39,
+      "product": "Tea Powder 250g",
+      "question": ["Tea powder category enna?", "Which category is tea powder?", "தேயிலை எந்த வகை?", "Tea entha category?", "தேயிலை வகை என்ன?"],
+      "answer_type": "category"
+    },
+    {
+      "id": 40,
+      "product": "Tea Powder 250g",
+      "question": ["Tell me about tea powder", "Tea details sollu", "தேயிலை பற்றி சொல்லுங்கள்", "Tea powder pathi sollu", "தேயிலை விவரம் என்ன?"],
+      "answer_type": "description"
+    },
+    {
+      "id": 41,
+      "product": "Coffee 200g",
+      "question": ["Coffee price enna?", "What is the coffee price?", "காபி விலை என்ன?", "Coffee evlo?", "Coffee rate sollu"],
+      "answer_type": "price"
+    },
+    {
+      "id": 42,
+      "product": "Coffee 200g",
+      "question": ["Coffee stock irukka?", "Is coffee available?", "காபி இருக்கிறதா?", "Coffee available ah?", "Coffee stock irukka?"],
+      "answer_type": "stock"
+    },
+    {
+      "id": 43,
+      "product": "Coffee 200g",
+      "question": ["Coffee offer enna?", "What is the coffee offer?", "காபிக்கு offer என்ன?", "Coffee discount evlo?", "Coffee offer irukka?"],
+      "answer_type": "offer"
+    },
+    {
+      "id": 44,
+      "product": "Coffee 200g",
+      "question": ["Coffee category enna?", "Which category is coffee?", "காபி எந்த வகை?", "Coffee entha category?", "காபி வகை என்ன?"],
+      "answer_type": "category"
+    },
+    {
+      "id": 45,
+      "product": "Coffee 200g",
+      "question": ["Tell me about coffee", "Coffee details sollu", "காபி பற்றி சொல்லுங்கள்", "Coffee pathi sollu", "காபி விவரம் என்ன?"],
+      "answer_type": "description"
+    },
+    {
+      "id": 46,
+      "product": "Toothpaste",
+      "question": ["Toothpaste price enna?", "What is the toothpaste price?", "பற்பசை விலை என்ன?", "Toothpaste evlo?", "Paste price sollu"],
+      "answer_type": "price"
+    },
+    {
+      "id": 47,
+      "product": "Toothpaste",
+      "question": ["Toothpaste stock irukka?", "Is toothpaste available?", "பற்பசை இருக்கிறதா?", "Toothpaste available ah?", "Paste stock irukka?"],
+      "answer_type": "stock"
+    },
+    {
+      "id": 48,
+      "product": "Toothpaste",
+      "question": ["Toothpaste offer enna?", "What is the toothpaste offer?", "பற்பசைக்கு offer என்ன?", "Toothpaste discount evlo?", "Paste offer irukka?"],
+      "answer_type": "offer"
+    },
+    {
+      "id": 49,
+      "product": "Toothpaste",
+      "question": ["Toothpaste category enna?", "Which category is toothpaste?", "பற்பசை எந்த வகை?", "Toothpaste entha category?", "பற்பசை வகை என்ன?"],
+      "answer_type": "category"
+    },
+    {
+      "id": 50,
+      "product": "Toothpaste",
+      "question": ["Tell me about toothpaste", "Toothpaste details sollu", "பற்பசை பற்றி சொல்லுங்கள்", "Paste pathi sollu", "பற்பசை விவரம் என்ன?"],
+      "answer_type": "description"
+    },
+    {
+      "id": 51,
+      "product": "Wheat Flour 1kg",
+      "question": ["Wheat flour price enna?", "What is the wheat flour price?", "கோதுமை மாவு விலை என்ன?", "Wheat flour evlo?", "Godhumai maavu rate?"],
+      "answer_type": "price"
+    },
+    {
+      "id": 52,
+      "product": "Wheat Flour 1kg",
+      "question": ["Wheat flour stock irukka?", "Is wheat flour available?", "கோதுமை மாவு இருக்கிறதா?", "Wheat available ah?", "Godhumai maavu stock?"],
+      "answer_type": "stock"
+    },
+    {
+      "id": 53,
+      "product": "Wheat Flour 1kg",
+      "question": ["Wheat flour offer enna?", "What is the wheat flour offer?", "கோதுமை மாவுக்கு offer என்ன?", "Wheat discount evlo?", "Godhumai maavu offer?"],
+      "answer_type": "offer"
+    },
+    {
+      "id": 54,
+      "product": "Wheat Flour 1kg",
+      "question": ["Wheat flour category enna?", "Which category is wheat flour?", "கோதுமை மாவு எந்த வகை?", "Wheat entha category?", "கோதுமை மாவு வகை?"],
+      "answer_type": "category"
+    },
+    {
+      "id": 55,
+      "product": "Wheat Flour 1kg",
+      "question": ["Tell me about wheat flour", "Wheat flour details sollu", "கோதுமை மாவு பற்றி சொல்லுங்கள்", "Godhumai maavu pathi sollu", "கோதுமை மாவு விவரம்?"],
+      "answer_type": "description"
+    },
+    {
+      "id": 56,
+      "product": "Detergent 1kg",
+      "question": ["Detergent price enna?", "What is the detergent price?", "சலவை தூள் விலை என்ன?", "Detergent evlo?", "Washing powder rate?"],
+      "answer_type": "price"
+    },
+    {
+      "id": 57,
+      "product": "Detergent 1kg",
+      "question": ["Detergent stock irukka?", "Is detergent available?", "சலவை தூள் இருக்கிறதா?", "Washing powder available ah?", "Detergent stock irukka?"],
+      "answer_type": "stock"
+    },
+    {
+      "id": 58,
+      "product": "Detergent 1kg",
+      "question": ["Detergent offer enna?", "What is the detergent discount?", "சலவை தூளுக்கு offer என்ன?", "Washing powder offer?", "Detergent discount evlo?"],
+      "answer_type": "offer"
+    },
+    {
+      "id": 59,
+      "product": "Detergent 1kg",
+      "question": ["Detergent category enna?", "Which category is detergent?", "சலவை தூள் எந்த வகை?", "Detergent entha category?", "சலவை தூள் வகை?"],
+      "answer_type": "category"
+    },
+    {
+      "id": 60,
+      "product": "Detergent 1kg",
+      "question": ["Tell me about detergent", "Detergent details sollu", "சலவை தூள் பற்றி சொல்லுங்கள்", "Washing powder pathi sollu", "சலவை தூள் விவரம்?"],
+      "answer_type": "description"
+    },
+    {
+      "id": 61,
+      "product": "Eggs 12pcs",
+      "question": ["Egg price enna?", "What is the egg price?", "முட்டை விலை என்ன?", "Eggs evlo?", "Muttai rate?"],
+      "answer_type": "price"
+    },
+    {
+      "id": 62,
+      "product": "Eggs 12pcs",
+      "question": ["Egg stock irukka?", "Are eggs available?", "முட்டை இருக்கிறதா?", "Eggs available ah?", "Muttai stock irukka?"],
+      "answer_type": "stock"
+    },
+    {
+      "id": 63,
+      "product": "Eggs 12pcs",
+      "question": ["Egg offer enna?", "What is the egg offer?", "முட்டைக்கு offer என்ன?", "Egg discount evlo?", "Muttai offer irukka?"],
+      "answer_type": "offer"
+    },
+    {
+      "id": 64,
+      "product": "Eggs 12pcs",
+      "question": ["Egg category enna?", "Which category are eggs?", "முட்டை எந்த வகை?", "Egg entha category?", "முட்டை வகை என்ன?"],
+      "answer_type": "category"
+    },
+    {
+      "id": 65,
+      "product": "Eggs 12pcs",
+      "question": ["Tell me about eggs", "Egg details sollu", "முட்டை பற்றி சொல்லுங்கள்", "Muttai pathi sollu", "முட்டை விவரம் என்ன?"],
+      "answer_type": "description"
+    },
+    {
+      "id": 66,
+      "product": "Apple 1kg",
+      "question": ["Apple price enna?", "What is the apple price?", "ஆப்பிள் விலை என்ன?", "Apple evlo?", "Apple rate sollu"],
+      "answer_type": "price"
+    },
+    {
+      "id": 67,
+      "product": "Apple 1kg",
+      "question": ["Apple stock irukka?", "Are apples available?", "ஆப்பிள் இருக்கிறதா?", "Apple available ah?", "Apple stock irukka?"],
+      "answer_type": "stock"
+    },
+    {
+      "id": 68,
+      "product": "Apple 1kg",
+      "question": ["Apple offer enna?", "What is the apple discount?", "ஆப்பிளுக்கு offer என்ன?", "Apple discount evlo?", "Apple offer irukka?"],
+      "answer_type": "offer"
+    },
+    {
+      "id": 69,
+      "product": "Apple 1kg",
+      "question": ["Apple category enna?", "Which category is apple?", "ஆப்பிள் எந்த வகை?", "Apple entha category?", "ஆப்பிள் வகை என்ன?"],
+      "answer_type": "category"
+    },
+    {
+      "id": 70,
+      "product": "Apple 1kg",
+      "question": ["Tell me about apples", "Apple details sollu", "ஆப்பிள் பற்றி சொல்லுங்கள்", "Apple pathi sollu", "ஆப்பிள் விவரம் என்ன?"],
+      "answer_type": "description"
+    },
+    {
+      "id": 71,
+      "product": "Banana 1kg",
+      "question": ["Banana price enna?", "What is the banana price?", "வாழைப்பழம் விலை என்ன?", "Banana evlo?", "Vazhaipazham rate?"],
+      "answer_type": "price"
+    },
+    {
+      "id": 72,
+      "product": "Banana 1kg",
+      "question": ["Banana stock irukka?", "Are bananas available?", "வாழைப்பழம் இருக்கிறதா?", "Banana available ah?", "Banana stock irukka?"],
+      "answer_type": "stock"
+    },
+    {
+      "id": 73,
+      "product": "Banana 1kg",
+      "question": ["Banana offer enna?", "What is the banana offer?", "வாழைப்பழத்திற்கு offer என்ன?", "Banana discount evlo?", "Banana offer irukka?"],
+      "answer_type": "offer"
+    },
+    {
+      "id": 74,
+      "product": "Banana 1kg",
+      "question": ["Banana category enna?", "Which category is banana?", "வாழைப்பழம் எந்த வகை?", "Banana entha category?", "வாழைப்பழம் வகை என்ன?"],
+      "answer_type": "category"
+    },
+    {
+      "id": 75,
+      "product": "Banana 1kg",
+      "question": ["Tell me about banana", "Banana details sollu", "வாழைப்பழம் பற்றி சொல்லுங்கள்", "Banana pathi sollu", "வாழைப்பழம் விவரம் என்ன?"],
+      "answer_type": "description"
+    }
+  ]
+}
