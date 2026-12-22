@@ -834,6 +834,23 @@ def chatbot_response(question):
             "6. Product Categories\n\n"
             "பற்றி உதவ முடியும்!"
         ), []
+        
+    # --------------------------------------------------
+    # REPLYZO TRAINING ENGINE
+    # --------------------------------------------------
+
+    try:
+
+        training_answer = answer_training_question(question)
+
+        if training_answer:
+
+            return training_answer, []
+
+    except Exception as error:
+
+        print(f"Training Engine Error: {error}")
+
 
     # --------------------------------------------------
     # DEFAULT RESPONSE - GEMINI AI
