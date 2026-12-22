@@ -8,6 +8,7 @@ from datetime import datetime
 
 # Gemini AI integration
 from ai_model import generate_ai_response
+from training_engine import answer_training_question
 
 from database import (
     load_products,
