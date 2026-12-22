@@ -4,8 +4,10 @@ import os
 import json
 import re
 import uuid
-from ai_model import generate_ai_response
 from datetime import datetime
+
+# Gemini AI integration
+from ai_model import generate_ai_response
 
 from database import (
     load_products,
@@ -49,6 +51,7 @@ st.markdown(
     '<div class="main-title">🛒 REPLYZO AI ASSISTANT</div>',
     unsafe_allow_html=True
 )
+
 st.markdown(
     '<div class="subtitle">Smart Supermarket Customer Assistant</div>',
     unsafe_allow_html=True
@@ -58,62 +61,21 @@ st.markdown(
 # DATABASE
 # --------------------------------------------------
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(BASE_DIR, "data")
-ROOT_PRODUCTS_FILE = os.path.join(BASE_DIR, "supermarket.csv")
-DATA_PRODUCTS_FILE = os.path.join(DATA_DIR, "supermarket.csv")
-
-# First try the existing database.py loader.
-try:
-    df = load_products()
-except Exception:
-    df = pd.DataFrame()
-
-# On Streamlit Cloud, supermarket.csv is currently in the
-# repository root, so use that file if database.py returns no data.
-if df is None or df.empty:
-    try:
-        if os.path.exists(ROOT_PRODUCTS_FILE):
-            df = pd.read_csv(ROOT_PRODUCTS_FILE)
-        elif os.path.exists(DATA_PRODUCTS_FILE):
-            df = pd.read_csv(DATA_PRODUCTS_FILE)
-        else:
-            df = pd.DataFrame()
-    except Exception as error:
-        st.error(f"Could not load supermarket.csv: {error}")
-        st.stop()
+df = load_products()
 
 if df.empty:
-    st.error(
-        "Database not found. Please make sure supermarket.csv "
-        "is uploaded in the GitHub repository root."
-    )
-    st.stop()
-
-# Normalize column names and ensure required fields exist.
-df.columns = [str(column).strip() for column in df.columns]
-
-required_columns = [
-    "Product_ID", "Product_Name", "Category",
-    "Price", "Stock", "Offer", "Description"
-]
-
-missing_columns = [column for column in required_columns if column not in df.columns]
-if missing_columns:
-    st.error(
-        "The supermarket.csv file is missing these columns: "
-        + ", ".join(missing_columns)
-    )
+    st.error("Database not found. Please check data/supermarket.csv")
     st.stop()
 
 df = df.copy()
-df["Product_ID"] = df["Product_ID"].astype(str).str.strip()
-df["Product_Name"] = df["Product_Name"].astype(str).str.strip()
-df["Category"] = df["Category"].astype(str).str.strip()
-df["Price"] = pd.to_numeric(df["Price"], errors="coerce").fillna(0)
-df["Stock"] = pd.to_numeric(df["Stock"], errors="coerce").fillna(0)
-df["Offer"] = df["Offer"].fillna("0%").astype(str).str.strip()
-df["Description"] = df["Description"].fillna("").astype(str)
+
+df["Price"] = pd.to_numeric(
+    df["Price"], errors="coerce"
+).fillna(0)
+
+df["Stock"] = pd.to_numeric(
+    df["Stock"], errors="coerce"
+).fillna(0)
 
 # --------------------------------------------------
 # SESSION STATE
@@ -140,19 +102,27 @@ def money(value):
 
 
 # --------------------------------------------------
-# ORDER STORAGE (PERSISTENT CSV)
+# ORDER STORAGE
 # --------------------------------------------------
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(BASE_DIR, "data")
 ORDERS_FILE = os.path.join(DATA_DIR, "orders.csv")
 
 ORDER_COLUMNS = [
-    "order_id", "order_date", "customer_name", "mobile",
-    "address", "total", "items", "status"
+    "order_id",
+    "order_date",
+    "customer_name",
+    "mobile",
+    "address",
+    "total",
+    "items",
+    "status"
 ]
 
 
 def load_saved_orders():
-    """Load previously placed orders from data/orders.csv."""
+
     os.makedirs(DATA_DIR, exist_ok=True)
 
     if not os.path.exists(ORDERS_FILE):
@@ -160,18 +130,22 @@ def load_saved_orders():
 
     try:
         saved = pd.read_csv(ORDERS_FILE)
+
         for column in ORDER_COLUMNS:
             if column not in saved.columns:
                 saved[column] = ""
+
         return saved[ORDER_COLUMNS]
+
     except Exception as error:
         st.error(f"Could not read saved orders: {error}")
         return pd.DataFrame(columns=ORDER_COLUMNS)
 
 
 def save_order(order):
-    """Append one order to the persistent order history."""
+
     os.makedirs(DATA_DIR, exist_ok=True)
+
     row = {
         "order_id": order["order_id"],
         "order_date": order["order_date"],
@@ -179,12 +153,19 @@ def save_order(order):
         "mobile": order["mobile"],
         "address": order["address"],
         "total": order["total"],
-        "items": json.dumps(order["items"], ensure_ascii=False),
+        "items": json.dumps(
+            order["items"],
+            ensure_ascii=False
+        ),
         "status": order["status"]
     }
 
     file_exists = os.path.exists(ORDERS_FILE)
-    pd.DataFrame([row], columns=ORDER_COLUMNS).to_csv(
+
+    pd.DataFrame(
+        [row],
+        columns=ORDER_COLUMNS
+    ).to_csv(
         ORDERS_FILE,
         mode="a",
         header=not file_exists,
@@ -194,49 +175,78 @@ def save_order(order):
 
 
 def update_saved_order_status(order_id, new_status):
-    """Update the status of one saved order."""
+
     orders_df = load_saved_orders()
+
     if orders_df.empty:
         return False
 
-    match = orders_df["order_id"].astype(str) == str(order_id)
+    match = (
+        orders_df["order_id"].astype(str)
+        == str(order_id)
+    )
+
     if not match.any():
         return False
 
     orders_df.loc[match, "status"] = new_status
-    orders_df.to_csv(ORDERS_FILE, index=False, encoding="utf-8-sig")
+
+    orders_df.to_csv(
+        ORDERS_FILE,
+        index=False,
+        encoding="utf-8-sig"
+    )
+
     return True
 
 
 def format_order_items(items_value):
-    """Convert the saved product-ID/quantity JSON into readable text."""
+
     try:
-        items = json.loads(items_value) if isinstance(items_value, str) else items_value
+
+        items = (
+            json.loads(items_value)
+            if isinstance(items_value, str)
+            else items_value
+        )
+
         if not isinstance(items, dict):
             return str(items_value)
 
         readable = []
+
         for product_id, quantity in items.items():
-            product_match = df[df["Product_ID"].astype(str) == str(product_id)]
+
+            product_match = df[
+                df["Product_ID"].astype(str)
+                == str(product_id)
+            ]
+
             if not product_match.empty:
                 product_name = product_match.iloc[0]["Product_Name"]
             else:
                 product_name = f"Product {product_id}"
-            readable.append(f"{product_name} × {quantity}")
-        return ", ".join(readable) if readable else "No item details"
+
+            readable.append(
+                f"{product_name} × {quantity}"
+            )
+
+        return (
+            ", ".join(readable)
+            if readable
+            else "No item details"
+        )
+
     except Exception:
         return str(items_value)
 
 
 # --------------------------------------------------
-# PRODUCT IMAGE PATH
+# PRODUCT IMAGE
 # --------------------------------------------------
 
 def get_image_path(product_name, product_id=None):
-    """
-    Images P001.jpg ... P015.jpg are in the repository root.
-    Also check an optional images/ folder for compatibility.
-    """
+
     image_map = {
         "rice 5kg": "P001",
         "sugar 1kg": "P002",
@@ -260,35 +270,56 @@ def get_image_path(product_name, product_id=None):
         "apple 1kg": "P014",
         "apple": "P014",
         "banana 1kg": "P015",
-        "banana": "P015",
+        "banana": "P015"
     }
 
-    image_stem = image_map.get(str(product_name).strip().lower())
+    base_dir = os.path.dirname(
+        os.path.abspath(__file__)
+    )
 
-    stems_to_try = []
-    if image_stem:
-        stems_to_try.append(image_stem)
+    image_dir = os.path.join(
+        base_dir,
+        "images"
+    )
+
+    image_stem = image_map.get(
+        str(product_name).strip().lower()
+    )
+
+    stems_to_try = [image_stem]
+
     if product_id is not None:
-        stems_to_try.append(str(product_id).strip())
+        stems_to_try.append(str(product_id))
 
-    image_dirs = [
-        BASE_DIR,
-        os.path.join(BASE_DIR, "images")
-    ]
+    for stem in stems_to_try:
 
-    for image_dir in image_dirs:
-        for stem in stems_to_try:
-            if not stem:
-                continue
-            for ext in [".jpg", ".jpeg", ".png", ".webp"]:
-                path = os.path.join(image_dir, stem + ext)
-                if os.path.exists(path):
-                    return path
+        if not stem:
+            continue
+
+        for ext in [
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".webp"
+        ]:
+
+            path = os.path.join(
+                image_dir,
+                stem + ext
+            )
+
+            if os.path.exists(path):
+                return path
 
     return None
 
 
+# --------------------------------------------------
+# FIND PRODUCT
+# --------------------------------------------------
+
 def find_product(question):
+
     q = question.lower().strip()
 
     aliases = {
@@ -296,37 +327,51 @@ def find_product(question):
         "rice": "Rice 5kg",
         "சாதம்": "Rice 5kg",
         "அரிசி": "Rice 5kg",
+
         "sakkarai": "Sugar 1kg",
         "sugar": "Sugar 1kg",
         "சர்க்கரை": "Sugar 1kg",
+
         "ennai": "Oil 1L",
         "oil": "Oil 1L",
         "எண்ணெய்": "Oil 1L",
+
         "paal": "Milk 1L",
         "milk": "Milk 1L",
         "பால்": "Milk 1L",
+
         "biscuit": "Biscuits",
         "பிஸ்கட்": "Biscuits",
+
         "soap": "Soap",
         "சோப்பு": "Soap",
+
         "shampoo": "Shampoo",
         "ஷாம்பு": "Shampoo",
+
         "tea": "Tea Powder 250g",
         "tea powder": "Tea Powder 250g",
         "தேயிலை": "Tea Powder 250g",
+
         "coffee": "Coffee 200g",
         "காபி": "Coffee 200g",
+
         "toothpaste": "Toothpaste",
         "பற்பசை": "Toothpaste",
+
         "wheat": "Wheat Flour 1kg",
         "மாவு": "Wheat Flour 1kg",
+
         "detergent": "Detergent 1kg",
         "washing powder": "Detergent 1kg",
+
         "முட்டை": "Eggs 12pcs",
         "egg": "Eggs 12pcs",
         "eggs": "Eggs 12pcs",
+
         "apple": "Apple 1kg",
         "ஆப்பிள்": "Apple 1kg",
+
         "banana": "Banana 1kg",
         "வாழைப்பழம்": "Banana 1kg"
     }
@@ -338,10 +383,16 @@ def find_product(question):
     )
 
     for product in products:
+
         if product.lower() in q:
             return product
 
-    for alias in sorted(aliases, key=len, reverse=True):
+    for alias in sorted(
+        aliases,
+        key=len,
+        reverse=True
+    ):
+
         if alias in q:
             return aliases[alias]
 
@@ -349,8 +400,10 @@ def find_product(question):
 
 
 def product_record(product_name):
+
     result = df[
-        df["Product_Name"].str.lower() == product_name.lower()
+        df["Product_Name"].str.lower()
+        == product_name.lower()
     ]
 
     if result.empty:
@@ -359,63 +412,102 @@ def product_record(product_name):
     return result.iloc[0].to_dict()
 
 
+# --------------------------------------------------
+# PRODUCT CARD
+# --------------------------------------------------
+
 def product_card(product, key_prefix):
+
     pid = str(product["Product_ID"])
     name = product["Product_Name"]
 
     with st.container(border=True):
+
         image_path = get_image_path(name, pid)
 
         if image_path:
-            st.image(image_path, use_container_width=True)
+
+            st.image(
+                image_path,
+                use_container_width=True
+            )
+
         else:
+
             st.markdown(
                 "<div style='text-align:center;font-size:65px;'>🛒</div>",
                 unsafe_allow_html=True
             )
 
         st.subheader(name)
+
         st.caption(product["Category"])
-        st.markdown(f"### {money(product['Price'])}")
+
+        st.markdown(
+            f"### {money(product['Price'])}"
+        )
 
         stock = int(product["Stock"])
 
         if stock == 0:
             st.error("Out of Stock")
+
         elif stock <= 10:
             st.warning(f"Low Stock: {stock}")
+
         else:
             st.success(f"In Stock: {stock}")
 
         offer = str(product["Offer"])
-        if offer not in ["0%", "0", "", "nan", "None"]:
-            st.markdown(f"🎉 Offer: **{offer}**")
 
-        st.caption(str(product.get("Description", "")))
+        if offer != "0%":
+            st.markdown(
+                f"🎉 Offer: **{offer}**"
+            )
+
+        st.caption(
+            str(product.get("Description", ""))
+        )
 
         if stock > 0:
+
             if st.button(
                 "🛒 Add to Cart",
                 key=f"{key_prefix}_{pid}",
                 use_container_width=True
             ):
+
                 st.session_state.cart[pid] = (
                     st.session_state.cart.get(pid, 0) + 1
                 )
-                st.toast(f"{name} added to cart!")
+
+                st.toast(
+                    f"{name} added to cart!"
+                )
 
 
 def show_product_cards(products, key_prefix):
+
     if products is None or len(products) == 0:
         st.info("No products found.")
         return
 
-    records = products if isinstance(products, list) else products.to_dict("records")
+    records = (
+        products
+        if isinstance(products, list)
+        else products.to_dict("records")
+    )
+
     cols = st.columns(3)
 
     for i, product in enumerate(records):
+
         with cols[i % 3]:
-            product_card(product, f"{key_prefix}_{i}")
+
+            product_card(
+                product,
+                f"{key_prefix}_{i}"
+            )
 
 
 # --------------------------------------------------
@@ -423,6 +515,7 @@ def show_product_cards(products, key_prefix):
 # --------------------------------------------------
 
 def chatbot_response(question):
+
     q = question.lower().strip()
 
     if not q:
@@ -430,12 +523,19 @@ def chatbot_response(question):
 
     found = find_product(q)
 
+    # GREETINGS
+
     greetings = [
-        "hello", "hi", "hai", "hey",
-        "வணக்கம்", "vanakkam"
+        "hello",
+        "hi",
+        "hai",
+        "hey",
+        "வணக்கம்",
+        "vanakkam"
     ]
 
     if any(word in q for word in greetings):
+
         return (
             "வணக்கம்! ❤️ Welcome to REPLYZO Supermarket!\n\n"
             "நான் உங்களுக்கு Products, Price, Stock, Offers "
@@ -443,18 +543,27 @@ def chatbot_response(question):
             "என்ன தேவை என்று கேளுங்கள்!"
         ), []
 
+    # ALL PRODUCTS
+
     if any(word in q for word in [
-        "all products", "show products",
-        "products list", "எல்லா பொருட்கள்",
-        "என்ன பொருட்கள்", "available products",
+        "all products",
+        "show products",
+        "products list",
+        "எல்லா பொருட்கள்",
+        "என்ன பொருட்கள்",
+        "available products",
         "product list"
     ]):
+
         return (
             f"🛒 எங்களிடம் மொத்தம் {len(df)} Products உள்ளன.\n"
             "கீழே அனைத்து Products-ஐயும் பார்க்கலாம்."
         ), df.to_dict("records")
 
+    # PRODUCT SEARCH
+
     if found:
+
         product = product_record(found)
 
         if product is None:
@@ -465,19 +574,33 @@ def chatbot_response(question):
         offer = str(product["Offer"])
 
         price_words = [
-            "price", "cost", "rate", "vilai",
-            "விலை", "எவ்வளவு", "evlo"
+            "price",
+            "cost",
+            "rate",
+            "vilai",
+            "விலை",
+            "எவ்வளவு",
+            "evlo"
         ]
+
         stock_words = [
-            "stock", "available", "quantity",
-            "irukka", "இருக்கா", "இருக்கிறதா"
+            "stock",
+            "available",
+            "quantity",
+            "irukka",
+            "இருக்கா",
+            "இருக்கிறதா"
         ]
+
         offer_words = [
-            "offer", "discount", "சலுகை",
+            "offer",
+            "discount",
+            "சலுகை",
             "தள்ளுபடி"
         ]
 
         if any(word in q for word in price_words):
+
             return (
                 f"💰 {found} விலை {money(price)}.\n"
                 f"📦 Stock: {stock}\n"
@@ -486,6 +609,7 @@ def chatbot_response(question):
             ), [product]
 
         if any(word in q for word in stock_words):
+
             return (
                 f"📦 {found} Stock Details\n"
                 f"Available Quantity: {stock}\n"
@@ -493,6 +617,7 @@ def chatbot_response(question):
             ), [product]
 
         if any(word in q for word in offer_words):
+
             return (
                 f"🎉 {found} Offer: {offer}\n"
                 f"Regular Price: {money(price)}"
@@ -507,14 +632,17 @@ def chatbot_response(question):
             f"Description: {product['Description']}"
         ), [product]
 
+    # GENERAL OFFERS
+
     if any(word in q for word in [
-        "offers", "offer list", "discount",
-        "சலுகை", "தள்ளுபடி"
+        "offers",
+        "offer list",
+        "discount",
+        "சலுகை",
+        "தள்ளுபடி"
     ]):
-        try:
-            offers = get_offers()
-        except Exception:
-            offers = df[df["Offer"].astype(str).str.strip().ne("0%")]
+
+        offers = get_offers()
 
         if offers.empty:
             return "தற்போது எந்த Offers-ம் இல்லை.", []
@@ -524,27 +652,45 @@ def chatbot_response(question):
             "கீழே கிடைக்கும் Offers-ஐ பாருங்கள்."
         ), offers.to_dict("records")
 
-    if any(word in q for word in [
-        "category", "categories",
-        "வகைகள்", "என்னென்ன வகை"
-    ]):
-        categories = df["Category"].unique().tolist()
-        return (
-            "🛒 Available Product Categories:\n\n"
-            + "\n".join("• " + str(c) for c in categories)
-        ), []
+    # CATEGORY INFORMATION
 
     if any(word in q for word in [
-        "healthy breakfast", "breakfast",
-        "காலை உணவு", "காலையில என்ன"
+        "category",
+        "categories",
+        "வகைகள்",
+        "என்னென்ன வகை"
     ]):
+
+        categories = df["Category"].unique().tolist()
+
+        return (
+            "🛒 Available Product Categories:\n\n"
+            + "\n".join(
+                "• " + str(c)
+                for c in categories
+            )
+        ), []
+
+    # HEALTHY BREAKFAST
+
+    if any(word in q for word in [
+        "healthy breakfast",
+        "breakfast",
+        "காலை உணவு",
+        "காலையில என்ன"
+    ]):
+
         names = [
             "Milk 1L",
             "Eggs 12pcs",
             "Banana 1kg",
             "Wheat Flour 1kg"
         ]
-        result = df[df["Product_Name"].isin(names)]
+
+        result = df[
+            df["Product_Name"].isin(names)
+        ]
+
         return (
             "🌅 Healthy Breakfast Suggestion!\n\n"
             "Milk, Eggs, Banana மற்றும் Wheat Flour "
@@ -553,12 +699,19 @@ def chatbot_response(question):
             "இவை பொதுவான உணவு யோசனைகள்."
         ), result.to_dict("records")
 
+    # RICE SELECTION
+
     if any(word in q for word in [
-        "choose rice", "rice selection",
-        "which rice", "rice quality",
-        "அரிசி தேர்வு", "எந்த அரிசி"
+        "choose rice",
+        "rice selection",
+        "which rice",
+        "rice quality",
+        "அரிசி தேர்வு",
+        "எந்த அரிசி"
     ]):
+
         rice = product_record("Rice 5kg")
+
         return (
             "🍚 Rice Selection Tips!\n\n"
             "1. அரிசியின் தரத்தைப் பாருங்கள்.\n"
@@ -567,10 +720,16 @@ def chatbot_response(question):
             "எங்கள் கடையில் Premium Ponni Rice கிடைக்கிறது."
         ), [rice] if rice else []
 
+    # DELIVERY INFORMATION
+
     if any(word in q for word in [
-        "delivery", "deliver", "home delivery",
-        "வீட்டுக்கு அனுப்ப", "டெலிவரி"
+        "delivery",
+        "deliver",
+        "home delivery",
+        "வீட்டுக்கு அனுப்ப",
+        "டெலிவரி"
     ]):
+
         return (
             "🚚 Delivery Information\n\n"
             "எங்களுடைய தற்போதைய Database-ல் Delivery "
@@ -579,31 +738,55 @@ def chatbot_response(question):
             "கடையை நேரடியாகத் தொடர்புகொண்டு உறுதிப்படுத்துங்கள்."
         ), []
 
-    budget_match = re.search(r"(?:₹|rs\.?|rupees)\s*(\d+)", q)
+    # BUDGET SHOPPING
+
+    budget_match = re.search(
+        r"(?:₹|rs\.?|rupees)\s*(\d+)",
+        q
+    )
+
     if not budget_match:
-        budget_match = re.search(r"(\d+)\s*(?:rs|rupees|ரூபாய்)", q)
+
+        budget_match = re.search(
+            r"(\d+)\s*(?:rs|rupees|ரூபாய்)",
+            q
+        )
 
     if budget_match and any(word in q for word in [
-        "budget", "within", "shopping",
-        "buy", "shop", "குள்ள", "வாங்க"
+        "budget",
+        "within",
+        "shopping",
+        "buy",
+        "shop",
+        "குள்ள",
+        "வாங்க"
     ]):
+
         budget = float(budget_match.group(1))
-        available = df[df["Stock"] > 0].sort_values("Price")
+
+        available = df[
+            df["Stock"] > 0
+        ].sort_values("Price")
 
         selected = []
         remaining = budget
 
         for _, row in available.iterrows():
+
             price = float(row["Price"])
+
             if price <= remaining:
+
                 selected.append(row.to_dict())
                 remaining -= price
+
             if len(selected) >= 5:
                 break
 
         total = budget - remaining
 
         if not selected:
+
             return (
                 f"₹{budget:.0f} Budget-க்குள் பொருட்கள் கிடைக்கவில்லை."
             ), []
@@ -615,19 +798,31 @@ def chatbot_response(question):
             "கீழே சில Shopping Suggestions!"
         ), selected
 
+    # SIMILAR PRODUCTS
+
     if any(word in q for word in [
-        "similar", "alternative",
-        "related products", "வேறு பொருட்கள்"
+        "similar",
+        "alternative",
+        "related products",
+        "வேறு பொருட்கள்"
     ]):
+
         return (
             "🛒 எங்களுடைய Product Categories-ல் "
             "உங்களுக்கு ஏற்ற மற்ற பொருட்களையும் பார்க்கலாம்."
-        ), df[df["Stock"] > 0].head(6).to_dict("records")
+        ), df[
+            df["Stock"] > 0
+        ].head(6).to_dict("records")
+
+    # GENERAL HELP
 
     if any(word in q for word in [
-        "help", "உதவி", "what can you do",
+        "help",
+        "உதவி",
+        "what can you do",
         "என்ன செய்ய முடியும்"
     ]):
+
         return (
             "🤖 REPLYZO Shopping Assistant உங்களுக்கு:\n\n"
             "1. Product Price\n"
@@ -639,16 +834,43 @@ def chatbot_response(question):
             "பற்றி உதவ முடியும்!"
         ), []
 
-    return (
-        "😊 உங்கள் கேள்வியைப் புரிந்துகொள்ள முயற்சிக்கிறேன்.\n\n"
-        "நீங்கள் Product Name, Price, Stock, Offers அல்லது "
-        "Shopping பற்றி கேட்கலாம்.\n\n"
-        "உதாரணம்:\n"
-        "• Rice 5kg price enna?\n"
-        "• Show all products\n"
-        "• Enna offers irukku?\n"
-        "• Healthy breakfast suggestions"
-    ), []
+    # --------------------------------------------------
+    # DEFAULT RESPONSE - GEMINI AI
+    # --------------------------------------------------
+
+    try:
+
+        products_context = df.to_dict("records")
+
+        # Previous messages only; current question is passed separately.
+        conversation_history = (
+            st.session_state.messages[-11:-1]
+        )
+
+        ai_answer = generate_ai_response(
+            question=question,
+            products_context=str(products_context),
+            conversation_history=conversation_history
+        )
+
+        if not ai_answer or not str(ai_answer).strip():
+
+            return (
+                "மன்னிக்கவும்! இப்போது பதில் உருவாக்க முடியவில்லை. "
+                "மீண்டும் முயற்சிக்கவும்."
+            ), []
+
+        return str(ai_answer), []
+
+    except Exception as error:
+
+        print(f"Gemini AI error: {error}")
+
+        return (
+            "மன்னிக்கவும்! AI சேவை தற்காலிகமாக கிடைக்கவில்லை.\n\n"
+            "Product price, stock, offers போன்ற விவரங்களை இப்போது கேட்கலாம். "
+            "சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்."
+        ), []
 
 
 # --------------------------------------------------
@@ -669,10 +891,20 @@ page = st.sidebar.radio(
     ]
 )
 
-cart_count = sum(st.session_state.cart.values())
-st.sidebar.metric("Cart Items", cart_count)
+cart_count = sum(
+    st.session_state.cart.values()
+)
+
+st.sidebar.metric(
+    "Cart Items",
+    cart_count
+)
+
 st.sidebar.divider()
-st.sidebar.caption("REPLYZO – Smart Technology. Smarter Decisions.")
+
+st.sidebar.caption(
+    "REPLYZO – Smart Technology. Smarter Decisions."
+)
 
 
 # --------------------------------------------------
@@ -680,27 +912,39 @@ st.sidebar.caption("REPLYZO – Smart Technology. Smarter Decisions.")
 # --------------------------------------------------
 
 if page == "Dashboard":
+
     st.header("📊 Supermarket Dashboard")
 
     c1, c2, c3 = st.columns(3)
-    c1.metric("Total Products", len(df))
-    c2.metric("Total Stock", int(df["Stock"].sum()))
 
-    try:
-        active_offers = len(get_offers())
-    except Exception:
-        active_offers = int(
-            df["Offer"].astype(str).str.strip().ne("0%").sum()
-        )
+    c1.metric(
+        "Total Products",
+        get_total_products()
+    )
 
-    c3.metric("Active Offers", active_offers)
+    c2.metric(
+        "Total Stock",
+        get_total_stock()
+    )
+
+    c3.metric(
+        "Active Offers",
+        len(get_offers())
+    )
 
     st.divider()
+
     st.subheader("📦 Product Stock Overview")
-    st.bar_chart(df.set_index("Product_Name")["Stock"])
+
+    st.bar_chart(
+        df.set_index("Product_Name")["Stock"]
+    )
 
     st.subheader("💰 Product Price Overview")
-    st.bar_chart(df.set_index("Product_Name")["Price"])
+
+    st.bar_chart(
+        df.set_index("Product_Name")["Price"]
+    )
 
 
 # --------------------------------------------------
@@ -708,21 +952,28 @@ if page == "Dashboard":
 # --------------------------------------------------
 
 elif page == "Products":
+
     st.header("🛍️ All Supermarket Products")
-    search = st.text_input("🔍 Search Product")
+
+    search = st.text_input(
+        "🔍 Search Product"
+    )
 
     if search:
-        result = df[
-            df["Product_Name"].str.contains(search, case=False, na=False)
-            | df["Category"].str.contains(search, case=False, na=False)
-        ]
+        result = search_product(search)
     else:
         result = df
 
     if result.empty:
+
         st.warning("No products found.")
+
     else:
-        show_product_cards(result.to_dict("records"), "products")
+
+        show_product_cards(
+            result.to_dict("records"),
+            "products"
+        )
 
 
 # --------------------------------------------------
@@ -730,17 +981,21 @@ elif page == "Products":
 # --------------------------------------------------
 
 elif page == "Offers":
+
     st.header("🎉 Special Offers")
 
-    try:
-        offers = get_offers()
-    except Exception:
-        offers = df[df["Offer"].astype(str).str.strip().ne("0%")]
+    offers = get_offers()
 
     if offers.empty:
+
         st.info("No active offers.")
+
     else:
-        show_product_cards(offers.to_dict("records"), "offers")
+
+        show_product_cards(
+            offers.to_dict("records"),
+            "offers"
+        )
 
 
 # --------------------------------------------------
@@ -748,23 +1003,47 @@ elif page == "Offers":
 # --------------------------------------------------
 
 elif page == "AI Chatbot":
+
     st.header("🤖 REPLYZO Shopping Assistant")
-    st.write("வணக்கம்! Ask me in Tamil, English or Tanglish.")
-    st.caption("Ask about products, price, stock, offers and shopping.")
+
+    st.write(
+        "வணக்கம்! Ask me in Tamil, English or Tanglish."
+    )
+
+    st.caption(
+        "Ask about products, price, stock, offers and shopping."
+    )
 
     if st.button("🗑️ Clear Chat"):
+
         st.session_state.messages = []
         st.rerun()
 
-    for index, msg in enumerate(st.session_state.messages):
-        with st.chat_message(msg["role"]):
-            st.write(msg["content"])
-            if msg.get("products"):
-                show_product_cards(msg["products"], f"chat_{index}")
+    # Display old messages
 
-    question = st.chat_input("Ask your shopping question...")
+    for index, msg in enumerate(
+        st.session_state.messages
+    ):
+
+        with st.chat_message(msg["role"]):
+
+            st.write(msg["content"])
+
+            if msg.get("products"):
+
+                show_product_cards(
+                    msg["products"],
+                    f"chat_{index}"
+                )
+
+    # New question
+
+    question = st.chat_input(
+        "Ask your shopping question..."
+    )
 
     if question:
+
         st.session_state.messages.append({
             "role": "user",
             "content": question
@@ -786,111 +1065,212 @@ elif page == "AI Chatbot":
 # --------------------------------------------------
 
 elif page == "Shopping Cart":
+
     st.header("🛒 Your Shopping Cart")
 
+    # Latest order confirmation
+
     if st.session_state.last_order:
+
         order = st.session_state.last_order
-        st.success("🎉 Order placed successfully!")
+
+        st.success(
+            "🎉 Order placed successfully!"
+        )
+
         st.subheader("📦 Order Confirmation")
-        st.write(f"**Order ID:** {order['order_id']}")
-        st.write(f"**Customer Name:** {order['customer_name']}")
-        st.write(f"**Mobile Number:** {order['mobile']}")
-        st.write(f"**Delivery Address:** {order['address']}")
-        st.write(f"**Order Total:** {money(order['total'])}")
+
+        st.write(
+            f"**Order ID:** {order['order_id']}"
+        )
+
+        st.write(
+            f"**Customer Name:** {order['customer_name']}"
+        )
+
+        st.write(
+            f"**Mobile Number:** {order['mobile']}"
+        )
+
+        st.write(
+            f"**Delivery Address:** {order['address']}"
+        )
+
+        st.write(
+            f"**Order Total:** {money(order['total'])}"
+        )
+
         st.caption(
             "Demo order only. No online payment or real delivery has been arranged."
         )
 
-        if st.button("Dismiss Confirmation", key="dismiss_order_confirmation"):
+        if st.button(
+            "Dismiss Confirmation",
+            key="dismiss_order_confirmation"
+        ):
+
             st.session_state.last_order = None
             st.rerun()
 
         st.divider()
 
     if not st.session_state.cart:
+
         st.info("Your shopping cart is empty.")
+
     else:
+
         total = 0
 
-        for pid, quantity in list(st.session_state.cart.items()):
-            result = df[df["Product_ID"].astype(str) == str(pid)]
+        for pid, quantity in list(
+            st.session_state.cart.items()
+        ):
+
+            result = df[
+                df["Product_ID"].astype(str)
+                == str(pid)
+            ]
 
             if result.empty:
                 continue
 
             product = result.iloc[0]
+
             price = float(product["Price"])
+
             subtotal = price * quantity
+
             total += subtotal
 
-            c1, c2, c3, c4 = st.columns([3, 1, 1, 1])
+            c1, c2, c3, c4 = st.columns(
+                [3, 1, 1, 1]
+            )
 
             image_path = get_image_path(
                 product["Product_Name"],
                 str(product["Product_ID"])
             )
+
             if image_path:
-                c1.image(image_path, width=70)
+                c1.image(
+                    image_path,
+                    width=70
+                )
 
-            c1.write(product["Product_Name"])
-            c2.write(f"Qty: {quantity}")
-            c3.write(money(subtotal))
+            c1.write(
+                product["Product_Name"]
+            )
 
-            if c4.button("Remove", key=f"remove_{pid}"):
+            c2.write(
+                f"Qty: {quantity}"
+            )
+
+            c3.write(
+                money(subtotal)
+            )
+
+            if c4.button(
+                "Remove",
+                key=f"remove_{pid}"
+            ):
+
                 del st.session_state.cart[pid]
                 st.rerun()
 
         st.divider()
-        st.subheader(f"Total Amount: {money(total)}")
 
-        col_clear, col_space = st.columns([1, 4])
+        st.subheader(
+            f"Total Amount: {money(total)}"
+        )
+
+        col_clear, col_space = st.columns(
+            [1, 4]
+        )
+
         with col_clear:
+
             if st.button("Clear Cart"):
+
                 st.session_state.cart = {}
                 st.rerun()
 
         st.divider()
-        st.subheader("🧾 Checkout")
-        st.write("Enter your details to place this demo order.")
 
-        with st.form("checkout_form", clear_on_submit=False):
+        st.subheader("🧾 Checkout")
+
+        st.write(
+            "Enter your details to place this demo order."
+        )
+
+        with st.form(
+            "checkout_form",
+            clear_on_submit=False
+        ):
+
             customer_name = st.text_input(
                 "Customer Name",
                 placeholder="Enter your name"
             )
+
             mobile = st.text_input(
                 "Mobile Number",
                 placeholder="10-digit mobile number",
                 max_chars=10
             )
+
             address = st.text_area(
                 "Delivery Address",
                 placeholder="Enter your full delivery address"
             )
+
             place_order = st.form_submit_button(
                 "✅ Place Order",
                 use_container_width=True
             )
 
         if place_order:
+
             clean_name = customer_name.strip()
             clean_mobile = mobile.strip()
             clean_address = address.strip()
 
             if not clean_name:
+
                 st.error("Please enter your name.")
-            elif not re.fullmatch(r"[6-9]\d{9}", clean_mobile):
-                st.error("Please enter a valid 10-digit Indian mobile number.")
+
+            elif not re.fullmatch(
+                r"[6-9]\d{9}",
+                clean_mobile
+            ):
+
+                st.error(
+                    "Please enter a valid 10-digit Indian mobile number."
+                )
+
             elif not clean_address:
-                st.error("Please enter your delivery address.")
+
+                st.error(
+                    "Please enter your delivery address."
+                )
+
             elif total <= 0:
-                st.error("Your cart is empty. Please add a product before checkout.")
+
+                st.error(
+                    "Your cart is empty. Please add a product before checkout."
+                )
+
             else:
-                order_id = "RZ" + uuid.uuid4().hex[:8].upper()
+
+                order_id = (
+                    "RZ"
+                    + uuid.uuid4().hex[:8].upper()
+                )
 
                 order_details = {
                     "order_id": order_id,
-                    "order_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "order_date": datetime.now().strftime(
+                        "%Y-%m-%d %H:%M:%S"
+                    ),
                     "customer_name": clean_name,
                     "mobile": clean_mobile,
                     "address": clean_address,
@@ -900,9 +1280,15 @@ elif page == "Shopping Cart":
                 }
 
                 save_order(order_details)
-                st.session_state.orders.append(order_details)
+
+                st.session_state.orders.append(
+                    order_details
+                )
+
                 st.session_state.last_order = order_details
+
                 st.session_state.cart = {}
+
                 st.rerun()
 
         st.caption(
@@ -915,7 +1301,9 @@ elif page == "Shopping Cart":
 # --------------------------------------------------
 
 elif page == "Admin Orders":
+
     st.header("📋 Admin Order Management")
+
     st.caption(
         "View customer orders, search by Order ID and update order status."
     )
@@ -923,24 +1311,53 @@ elif page == "Admin Orders":
     orders_df = load_saved_orders()
 
     if orders_df.empty:
+
         st.info(
             "No orders have been placed yet. Orders will appear here after checkout."
         )
+
     else:
+
         orders_df["total"] = pd.to_numeric(
-            orders_df["total"], errors="coerce"
+            orders_df["total"],
+            errors="coerce"
         ).fillna(0)
 
         total_orders = len(orders_df)
-        total_sales = float(orders_df["total"].sum())
-        pending_orders = int((orders_df["status"] == "Pending").sum())
-        delivered_orders = int((orders_df["status"] == "Delivered").sum())
+
+        total_sales = float(
+            orders_df["total"].sum()
+        )
+
+        pending_orders = int(
+            (orders_df["status"] == "Pending").sum()
+        )
+
+        delivered_orders = int(
+            (orders_df["status"] == "Delivered").sum()
+        )
 
         metric1, metric2, metric3, metric4 = st.columns(4)
-        metric1.metric("Total Orders", total_orders)
-        metric2.metric("Total Sales", money(total_sales))
-        metric3.metric("Pending Orders", pending_orders)
-        metric4.metric("Delivered Orders", delivered_orders)
+
+        metric1.metric(
+            "Total Orders",
+            total_orders
+        )
+
+        metric2.metric(
+            "Total Sales",
+            money(total_sales)
+        )
+
+        metric3.metric(
+            "Pending Orders",
+            pending_orders
+        )
+
+        metric4.metric(
+            "Delivered Orders",
+            delivered_orders
+        )
 
         st.divider()
 
@@ -952,100 +1369,188 @@ elif page == "Admin Orders":
         filtered_orders = orders_df.copy()
 
         if search_order.strip():
+
             term = search_order.strip().lower()
+
             filtered_orders = filtered_orders[
-                filtered_orders["order_id"].astype(str).str.lower().str.contains(
-                    term, na=False
+                orders_df["order_id"].astype(str).str.lower().str.contains(
+                    term,
+                    na=False
                 )
-                | filtered_orders["customer_name"].astype(str).str.lower().str.contains(
-                    term, na=False
+                |
+                orders_df["customer_name"].astype(str).str.lower().str.contains(
+                    term,
+                    na=False
                 )
             ]
 
         status_filter = st.selectbox(
             "Filter by Order Status",
-            ["All", "Pending", "Confirmed", "Delivered", "Cancelled"]
+            [
+                "All",
+                "Pending",
+                "Confirmed",
+                "Delivered",
+                "Cancelled"
+            ]
         )
 
         if status_filter != "All":
+
             filtered_orders = filtered_orders[
-                filtered_orders["status"].astype(str) == status_filter
+                filtered_orders["status"].astype(str)
+                == status_filter
             ]
 
-        st.subheader(f"🧾 Orders ({len(filtered_orders)})")
+        st.subheader(
+            f"🧾 Orders ({len(filtered_orders)})"
+        )
 
         if filtered_orders.empty:
+
             st.warning("No matching orders found.")
+
         else:
+
             display_orders = filtered_orders.sort_values(
-                "order_date", ascending=False
+                "order_date",
+                ascending=False
             ).copy()
 
-            display_orders["total"] = display_orders["total"].apply(money)
-            display_orders["items"] = display_orders["items"].apply(
-                format_order_items
+            display_orders["total"] = (
+                display_orders["total"].apply(money)
             )
 
-            display_orders = display_orders.rename(columns={
-                "order_id": "Order ID",
-                "order_date": "Order Date",
-                "customer_name": "Customer",
-                "mobile": "Mobile",
-                "address": "Address",
-                "total": "Total Amount",
-                "items": "Products",
-                "status": "Status"
-            })
+            display_orders["items"] = (
+                display_orders["items"].apply(format_order_items)
+            )
+
+            display_orders = display_orders.rename(
+                columns={
+                    "order_id": "Order ID",
+                    "order_date": "Order Date",
+                    "customer_name": "Customer",
+                    "mobile": "Mobile",
+                    "address": "Address",
+                    "total": "Total Amount",
+                    "items": "Products",
+                    "status": "Status"
+                }
+            )
 
             st.dataframe(
                 display_orders[
-                    ["Order ID", "Order Date", "Customer", "Mobile",
-                     "Address", "Products", "Total Amount", "Status"]
+                    [
+                        "Order ID",
+                        "Order Date",
+                        "Customer",
+                        "Mobile",
+                        "Address",
+                        "Products",
+                        "Total Amount",
+                        "Status"
+                    ]
                 ],
                 use_container_width=True,
                 hide_index=True
             )
 
         st.divider()
+
         st.subheader("✏️ Update Order Status")
 
-        order_ids = orders_df["order_id"].astype(str).tolist()
-        selected_order_id = st.selectbox("Select Order ID", order_ids)
+        order_ids = (
+            orders_df["order_id"].astype(str).tolist()
+        )
+
+        selected_order_id = st.selectbox(
+            "Select Order ID",
+            order_ids
+        )
 
         selected_row = orders_df[
-            orders_df["order_id"].astype(str) == selected_order_id
+            orders_df["order_id"].astype(str)
+            == selected_order_id
         ].iloc[0]
 
-        current_status = str(selected_row["status"])
-        status_options = ["Pending", "Confirmed", "Delivered", "Cancelled"]
+        current_status = str(
+            selected_row["status"]
+        )
+
+        status_options = [
+            "Pending",
+            "Confirmed",
+            "Delivered",
+            "Cancelled"
+        ]
 
         selected_status = st.selectbox(
             "New Order Status",
             status_options,
-            index=status_options.index(current_status)
-            if current_status in status_options else 0
+            index=(
+                status_options.index(current_status)
+                if current_status in status_options
+                else 0
+            )
         )
 
-        with st.expander("View Selected Order Details"):
-            st.write(f"**Order ID:** {selected_row['order_id']}")
-            st.write(f"**Order Date:** {selected_row['order_date']}")
-            st.write(f"**Customer Name:** {selected_row['customer_name']}")
-            st.write(f"**Mobile:** {selected_row['mobile']}")
-            st.write(f"**Address:** {selected_row['address']}")
+        with st.expander(
+            "View Selected Order Details"
+        ):
+
+            st.write(
+                f"**Order ID:** {selected_row['order_id']}"
+            )
+
+            st.write(
+                f"**Order Date:** {selected_row['order_date']}"
+            )
+
+            st.write(
+                f"**Customer Name:** {selected_row['customer_name']}"
+            )
+
+            st.write(
+                f"**Mobile:** {selected_row['mobile']}"
+            )
+
+            st.write(
+                f"**Address:** {selected_row['address']}"
+            )
+
             st.write(
                 f"**Products:** {format_order_items(selected_row['items'])}"
             )
-            st.write(f"**Total:** {money(selected_row['total'])}")
-            st.write(f"**Current Status:** {current_status}")
 
-        if st.button("💾 Save Order Status", use_container_width=True):
-            if update_saved_order_status(selected_order_id, selected_status):
+            st.write(
+                f"**Total:** {money(selected_row['total'])}"
+            )
+
+            st.write(
+                f"**Current Status:** {current_status}"
+            )
+
+        if st.button(
+            "💾 Save Order Status",
+            use_container_width=True
+        ):
+
+            if update_saved_order_status(
+                selected_order_id,
+                selected_status
+            ):
+
                 st.success(
                     f"Order {selected_order_id} status updated to {selected_status}."
                 )
+
                 st.rerun()
+
             else:
-                st.error("Could not update this order. Please try again.")
+
+                st.error(
+                    "Could not update this order. Please try again."
+                )
 
         st.caption(
             "Order records are stored locally in data/orders.csv. "
@@ -1053,7 +1558,12 @@ elif page == "Admin Orders":
         )
 
 
+# --------------------------------------------------
+# FOOTER
+# --------------------------------------------------
+
 st.divider()
+
 st.caption(
     "© 2026 REPLYZO AI ASSISTANT | Smart Technology. Smarter Decisions."
 )
