@@ -4,6 +4,7 @@ import os
 import json
 import re
 import uuid
+from ai_model import generate_ai_response
 from datetime import datetime
 
 from database import (
