@@ -1,3 +1,4 @@
+
 import streamlit as st
 import pandas as pd
 import os
@@ -6,7 +7,6 @@ import re
 import uuid
 from datetime import datetime
 
-# Gemini AI integration
 from ai_model import generate_ai_response
 from training_engine import answer_training_question
 
@@ -30,6 +30,10 @@ st.set_page_config(
     layout="wide"
 )
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(BASE_DIR, "data")
+ORDERS_FILE = os.path.join(DATA_DIR, "orders.csv")
+
 st.markdown("""
 <style>
 .main-title {
@@ -40,10 +44,6 @@ st.markdown("""
 .subtitle {
     color: gray;
     font-size: 16px;
-}
-.product-card {
-    padding: 12px;
-    border-radius: 12px;
 }
 </style>
 """, unsafe_allow_html=True)
@@ -70,6 +70,26 @@ if df.empty:
 
 df = df.copy()
 
+# Ensure required columns exist
+
+required_defaults = {
+    "Product_ID": "",
+    "Product_Name": "",
+    "Price": 0,
+    "Stock": 0,
+    "Category": "General",
+    "Offer": "0%",
+    "Description": ""
+}
+
+for column, default_value in required_defaults.items():
+    if column not in df.columns:
+        df[column] = default_value
+
+df["Product_Name"] = df["Product_Name"].astype(str)
+
+df["Product_ID"] = df["Product_ID"].astype(str)
+
 df["Price"] = pd.to_numeric(
     df["Price"], errors="coerce"
 ).fillna(0)
@@ -77,6 +97,10 @@ df["Price"] = pd.to_numeric(
 df["Stock"] = pd.to_numeric(
     df["Stock"], errors="coerce"
 ).fillna(0)
+
+df["Category"] = df["Category"].fillna("General").astype(str)
+df["Offer"] = df["Offer"].fillna("0%").astype(str)
+df["Description"] = df["Description"].fillna("").astype(str)
 
 # --------------------------------------------------
 # SESSION STATE
@@ -99,16 +123,15 @@ if "last_order" not in st.session_state:
 # --------------------------------------------------
 
 def money(value):
-    return f"₹{float(value):,.2f}".replace(".00", "")
+    try:
+        return f"₹{float(value):,.2f}".replace(".00", "")
+    except (ValueError, TypeError):
+        return "₹0"
 
 
 # --------------------------------------------------
 # ORDER STORAGE
 # --------------------------------------------------
-
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(BASE_DIR, "data")
-ORDERS_FILE = os.path.join(DATA_DIR, "orders.csv")
 
 ORDER_COLUMNS = [
     "order_id",
@@ -274,43 +297,89 @@ def get_image_path(product_name, product_id=None):
         "banana": "P015"
     }
 
-    base_dir = os.path.dirname(
-        os.path.abspath(__file__)
-    )
+    # Search both repository root and images folder.
+    folders_to_check = [
+        BASE_DIR,
+        os.path.join(BASE_DIR, "images")
+    ]
 
-    image_dir = os.path.join(
-        base_dir,
-        "images"
-    )
+    stems_to_try = []
 
-    image_stem = image_map.get(
-        str(product_name).strip().lower()
-    )
+    # Product ID gets first priority.
+    if product_id:
 
-    stems_to_try = [image_stem]
+        product_id = str(product_id).strip()
 
-    if product_id is not None:
-        stems_to_try.append(str(product_id))
+        stems_to_try.append(product_id)
 
-    for stem in stems_to_try:
+    # Product name mapping.
+    name_key = str(product_name).strip().lower()
 
-        if not stem:
+    mapped_stem = image_map.get(name_key)
+
+    if mapped_stem:
+        stems_to_try.append(mapped_stem)
+
+    # Also try Product_ID from CSV.
+    product_match = df[
+        df["Product_Name"].str.lower()
+        == name_key
+    ]
+
+    if not product_match.empty:
+
+        csv_id = str(
+            product_match.iloc[0]["Product_ID"]
+        ).strip()
+
+        if csv_id:
+            stems_to_try.append(csv_id)
+
+    extensions = [
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp"
+    ]
+
+    # Remove duplicates while keeping order.
+    stems_to_try = list(dict.fromkeys(stems_to_try))
+
+    for folder in folders_to_check:
+
+        if not os.path.isdir(folder):
             continue
 
-        for ext in [
-            ".jpg",
-            ".jpeg",
-            ".png",
-            ".webp"
-        ]:
+        # Case-insensitive filename matching.
+        try:
+            existing_files = os.listdir(folder)
+        except OSError:
+            continue
 
-            path = os.path.join(
-                image_dir,
-                stem + ext
-            )
+        file_lookup = {
+            filename.lower(): filename
+            for filename in existing_files
+        }
 
-            if os.path.exists(path):
-                return path
+        for stem in stems_to_try:
+
+            for ext in extensions:
+
+                filename = stem + ext
+
+                actual_filename = file_lookup.get(
+                    filename.lower()
+                )
+
+                if actual_filename:
+
+                    full_path = os.path.join(
+                        folder,
+                        actual_filename
+                    )
+
+                    if os.path.isfile(full_path):
+                        return full_path
 
     return None
 
@@ -321,7 +390,7 @@ def get_image_path(product_name, product_id=None):
 
 def find_product(question):
 
-    q = question.lower().strip()
+    q = str(question).lower().strip()
 
     aliases = {
         "arisi": "Rice 5kg",
@@ -404,7 +473,7 @@ def product_record(product_name):
 
     result = df[
         df["Product_Name"].str.lower()
-        == product_name.lower()
+        == str(product_name).lower()
     ]
 
     if result.empty:
@@ -419,8 +488,8 @@ def product_record(product_name):
 
 def product_card(product, key_prefix):
 
-    pid = str(product["Product_ID"])
-    name = product["Product_Name"]
+    pid = str(product.get("Product_ID", "unknown"))
+    name = str(product.get("Product_Name", "Product"))
 
     with st.container(border=True):
 
@@ -440,15 +509,24 @@ def product_card(product, key_prefix):
                 unsafe_allow_html=True
             )
 
+            st.caption(
+                "Product image not available"
+            )
+
         st.subheader(name)
 
-        st.caption(product["Category"])
-
-        st.markdown(
-            f"### {money(product['Price'])}"
+        st.caption(
+            str(product.get("Category", "General"))
         )
 
-        stock = int(product["Stock"])
+        st.markdown(
+            f"### {money(product.get('Price', 0))}"
+        )
+
+        try:
+            stock = int(float(product.get("Stock", 0)))
+        except (ValueError, TypeError):
+            stock = 0
 
         if stock == 0:
             st.error("Out of Stock")
@@ -459,9 +537,10 @@ def product_card(product, key_prefix):
         else:
             st.success(f"In Stock: {stock}")
 
-        offer = str(product["Offer"])
+        offer = str(product.get("Offer", "0%"))
 
-        if offer != "0%":
+        if offer not in ["0%", "0", "", "nan", "None"]:
+
             st.markdown(
                 f"🎉 Offer: **{offer}**"
             )
@@ -517,7 +596,7 @@ def show_product_cards(products, key_prefix):
 
 def chatbot_response(question):
 
-    q = question.lower().strip()
+    q = str(question).lower().strip()
 
     if not q:
         return "Please enter your question.", []
@@ -535,7 +614,19 @@ def chatbot_response(question):
         "vanakkam"
     ]
 
-    if any(word in q for word in greetings):
+    english_greeting = bool(
+        re.search(
+            r"\b(hello|hi|hai|hey)\b",
+            q
+        )
+    )
+
+    tamil_greeting = any(
+        word in q
+        for word in ["வணக்கம்", "vanakkam"]
+    )
+
+    if english_greeting or tamil_greeting:
 
         return (
             "வணக்கம்! ❤️ Welcome to REPLYZO Supermarket!\n\n"
@@ -834,7 +925,7 @@ def chatbot_response(question):
             "6. Product Categories\n\n"
             "பற்றி உதவ முடியும்!"
         ), []
-        
+
     # --------------------------------------------------
     # REPLYZO TRAINING ENGINE
     # --------------------------------------------------
@@ -845,12 +936,20 @@ def chatbot_response(question):
 
         if training_answer:
 
+            # Also display the related product card.
+            training_product = find_product(question)
+
+            if training_product:
+                training_record = product_record(training_product)
+
+                if training_record:
+                    return training_answer, [training_record]
+
             return training_answer, []
 
     except Exception as error:
 
         print(f"Training Engine Error: {error}")
-
 
     # --------------------------------------------------
     # DEFAULT RESPONSE - GEMINI AI
@@ -858,16 +957,18 @@ def chatbot_response(question):
 
     try:
 
-        products_context = df.to_dict("records")
+        products_context = json.dumps(
+            df.to_dict("records"),
+            ensure_ascii=False
+        )
 
-        # Previous messages only; current question is passed separately.
         conversation_history = (
-            st.session_state.messages[-11:-1]
+            st.session_state.messages[-11:]
         )
 
         ai_answer = generate_ai_response(
             question=question,
-            products_context=str(products_context),
+            products_context=products_context,
             conversation_history=conversation_history
         )
 
@@ -1085,8 +1186,6 @@ elif page == "AI Chatbot":
 elif page == "Shopping Cart":
 
     st.header("🛒 Your Shopping Cart")
-
-    # Latest order confirmation
 
     if st.session_state.last_order:
 
