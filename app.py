@@ -1,3 +1,4 @@
+
 import os
 import re
 import json
@@ -42,7 +43,13 @@ st.set_page_config(
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
-IMAGE_DIR = os.path.join(BASE_DIR, "images")
+
+# Images may be stored either in the project root or images folder.
+IMAGE_DIRS = [
+    BASE_DIR,
+    os.path.join(BASE_DIR, "images")
+]
+
 ORDERS_FILE = os.path.join(DATA_DIR, "orders.csv")
 
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -268,9 +275,6 @@ def get_product_image(product):
         product["Product_Name"]
     ).strip()
 
-    if not os.path.isdir(IMAGE_DIR):
-        return None
-
     possible_names = [
         product_id,
         product_name,
@@ -286,44 +290,97 @@ def get_product_image(product):
         ".webp"
     ]
 
-    available_files = os.listdir(IMAGE_DIR)
+    # Search both project root and images folder.
+    for image_directory in IMAGE_DIRS:
 
-    # Exact filename matching
-    for possible_name in possible_names:
+        if not os.path.isdir(image_directory):
+            continue
 
-        for extension in extensions:
+        try:
+            available_files = os.listdir(image_directory)
+        except OSError:
+            continue
 
-            filename = possible_name + extension
+        # Exact filename matching
+        for possible_name in possible_names:
 
-            for available_file in available_files:
+            for extension in extensions:
 
-                if available_file.lower() == filename.lower():
+                expected_filename = (
+                    possible_name + extension
+                ).lower()
 
-                    return os.path.join(
-                        IMAGE_DIR,
+                for available_file in available_files:
+
+                    if available_file.lower() == expected_filename:
+
+                        full_path = os.path.join(
+                            image_directory,
+                            available_file
+                        )
+
+                        if os.path.isfile(full_path):
+                            return full_path
+
+        # Case-insensitive matching without extension
+        for available_file in available_files:
+
+            filename, extension = os.path.splitext(
+                available_file
+            )
+
+            if extension.lower() not in extensions:
+                continue
+
+            for possible_name in possible_names:
+
+                if filename.lower() == possible_name.lower():
+
+                    full_path = os.path.join(
+                        image_directory,
                         available_file
                     )
 
-    # Case-insensitive matching without extension
-    for available_file in available_files:
-
-        name, extension = os.path.splitext(
-            available_file
-        )
-
-        if extension.lower() not in extensions:
-            continue
-
-        for possible_name in possible_names:
-
-            if name.lower() == possible_name.lower():
-
-                return os.path.join(
-                    IMAGE_DIR,
-                    available_file
-                )
+                    if os.path.isfile(full_path):
+                        return full_path
 
     return None
+
+
+def get_image_debug_info():
+
+    details = []
+
+    for directory in IMAGE_DIRS:
+
+        if os.path.isdir(directory):
+
+            try:
+                files = os.listdir(directory)
+
+                image_files = [
+                    filename
+                    for filename in files
+                    if os.path.splitext(filename)[1].lower()
+                    in [".jpg", ".jpeg", ".png", ".webp"]
+                ]
+
+                details.append(
+                    f"{directory}: {image_files}"
+                )
+
+            except OSError:
+                details.append(
+                    f"{directory}: Unable to read folder"
+                )
+
+        else:
+
+            details.append(
+                f"{directory}: Folder not found"
+            )
+
+    return "\n".join(details)
 
 
 # =========================================================
@@ -492,7 +549,6 @@ def display_chat_product_details(product):
         f"🛒 {product['Product_Name']}"
     )
 
-    # Product image
     if image_path:
 
         st.image(
@@ -504,11 +560,11 @@ def display_chat_product_details(product):
     else:
 
         st.warning(
-            "Product image not found. "
-            "Please add its image inside the images folder."
+            f"Product image not found for "
+            f"{product['Product_Name']} "
+            f"({product['Product_ID']})."
         )
 
-    # Product information
     col1, col2 = st.columns(2)
 
     with col1:
@@ -832,6 +888,12 @@ def display_product_card(product, key_prefix="product"):
         st.image(
             image_path,
             use_container_width=True
+        )
+
+    else:
+
+        st.caption(
+            f"Image unavailable: {product_id}"
         )
 
     st.subheader(
@@ -1469,8 +1531,6 @@ def chatbot_response(question):
 
             return message
 
-        # Every product query returns full details.
-        # Product image is displayed separately in chat UI.
         return product_details_response(product)
 
     # Low stock
@@ -1885,8 +1945,6 @@ elif page == "AI Chatbot":
                 message["content"]
             )
 
-            # Show product image and full details
-            # for previous product queries too.
             if (
                 message["role"] == "assistant"
                 and message.get("product_id")
