@@ -1082,9 +1082,11 @@ def build_product_context():
     return context
 
 
+
 def ask_ai(question):
 
     if not AI_AVAILABLE:
+        print("AI model is not available.")
         return None
 
     try:
@@ -1097,12 +1099,22 @@ def ask_ai(question):
             conversation_history=history
         )
 
-        if response:
-            return str(response)
+        # Gemini returned a valid response
+        if response and str(response).strip():
+            return str(response).strip()
+
+        # Gemini unavailable: allow Training Engine fallback
+        print("Gemini did not return a response. Using fallback.")
+        return None
 
     except Exception as error:
-    print("AI response failed:", type(error).__name__)
-    return None
+
+        print(
+            "AI response failed:",
+            type(error).__name__
+        )
+
+        return None
 
     
 
