@@ -1,32 +1,27 @@
-
 import os
-import json
 import re
+import json
 import uuid
 from datetime import datetime
 
 import pandas as pd
 import streamlit as st
 
-from database import (
-    load_products,
-    search_product,
-    get_total_products,
-    get_total_stock,
-    get_offers,
-    get_stock_status,
-    get_product_price,
-)
+from database import load_products
 
+# Optional AI integration
 try:
     from ai_model import generate_ai_response
+    AI_AVAILABLE = True
 except Exception:
-    generate_ai_response = None
+    AI_AVAILABLE = False
 
+# Optional training engine
 try:
     from training_engine import answer_training_question
+    TRAINING_AVAILABLE = True
 except Exception:
-    answer_training_question = None
+    TRAINING_AVAILABLE = False
 
 
 # =========================================================
@@ -37,772 +32,698 @@ st.set_page_config(
     page_title="REPLYZO AI ASSISTANT",
     page_icon="🛒",
     layout="wide",
-)
-
-st.markdown("""
-<style>
-.main-title {
-    font-size: 34px;
-    font-weight: 800;
-    color: #6C63FF;
-}
-.subtitle {
-    color: gray;
-    font-size: 16px;
-}
-</style>
-""", unsafe_allow_html=True)
-
-st.markdown(
-    '<div class="main-title">🛒 REPLYZO AI ASSISTANT</div>',
-    unsafe_allow_html=True,
-)
-
-st.markdown(
-    '<div class="subtitle">Smart Supermarket Customer Assistant</div>',
-    unsafe_allow_html=True,
+    initial_sidebar_state="expanded"
 )
 
 
 # =========================================================
-# DATABASE
-# =========================================================
-
-df = load_products()
-
-if df.empty:
-    st.error("Database not found or empty. Check data/supermarket.csv.")
-    st.stop()
-
-df = df.copy()
-
-required_columns = [
-    "Product_ID",
-    "Product_Name",
-    "Category",
-    "Price",
-    "Stock",
-    "Offer",
-    "Description",
-]
-
-missing_columns = [
-    column for column in required_columns
-    if column not in df.columns
-]
-
-if missing_columns:
-    st.error("Missing columns: " + ", ".join(missing_columns))
-    st.stop()
-
-df["Product_ID"] = df["Product_ID"].astype(str).str.strip()
-df["Product_Name"] = df["Product_Name"].astype(str).str.strip()
-
-df["Price"] = pd.to_numeric(
-    df["Price"], errors="coerce"
-).fillna(0)
-
-df["Stock"] = pd.to_numeric(
-    df["Stock"], errors="coerce"
-).fillna(0).astype(int)
-
-df["Offer"] = df["Offer"].fillna("0%").astype(str)
-df["Category"] = df["Category"].fillna("").astype(str)
-df["Description"] = df["Description"].fillna("").astype(str)
-
-
-# =========================================================
-# COMMON SETTINGS
+# PATH SETTINGS
 # =========================================================
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
-IMAGE_DIR = os.path.join(BASE_DIR, "images")
 ORDERS_FILE = os.path.join(DATA_DIR, "orders.csv")
+IMAGE_DIR = os.path.join(BASE_DIR, "images")
 
-ORDER_COLUMNS = [
-    "order_id",
-    "order_date",
-    "customer_name",
-    "mobile",
-    "address",
-    "total",
-    "items",
-    "status",
-    "payment_method",
-    "payment_status",
-]
+os.makedirs(DATA_DIR, exist_ok=True)
+
+
+# =========================================================
+# CUSTOM CSS
+# =========================================================
+
+st.markdown("""
+<style>
+    .main {
+        background-color: #f7f8fc;
+    }
+
+    .block-container {
+        padding-top: 1.5rem;
+        padding-bottom: 2rem;
+    }
+
+    .main-title {
+        font-size: 32px;
+        font-weight: 800;
+        color: #243b80;
+    }
+
+    .sub-title {
+        color: #68738b;
+        font-size: 15px;
+    }
+
+    .product-card {
+        background: white;
+        padding: 15px;
+        border-radius: 14px;
+        border: 1px solid #e7eaf2;
+        margin-bottom: 12px;
+    }
+
+    .price {
+        font-size: 22px;
+        font-weight: bold;
+        color: #1c8b55;
+    }
+
+    .offer {
+        color: #e05252;
+        font-weight: bold;
+    }
+
+    .metric-card {
+        background: white;
+        padding: 18px;
+        border-radius: 12px;
+        border: 1px solid #e7eaf2;
+    }
+
+    .footer {
+        text-align: center;
+        color: #7b8190;
+        padding: 20px;
+        font-size: 13px;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+
+# =========================================================
+# LOAD PRODUCT DATA
+# =========================================================
+
+@st.cache_data(ttl=30)
+def get_product_data():
+
+    products = load_products()
+
+    if products is None:
+        return pd.DataFrame()
+
+    if not isinstance(products, pd.DataFrame):
+        products = pd.DataFrame(products)
+
+    products.columns = [
+        str(column).strip()
+        for column in products.columns
+    ]
+
+    required_columns = [
+        "Product_ID",
+        "Product_Name",
+        "Category",
+        "Price",
+        "Stock",
+        "Offer",
+        "Description"
+    ]
+
+    for column in required_columns:
+        if column not in products.columns:
+            products[column] = ""
+
+    products["Product_ID"] = (
+        products["Product_ID"].fillna("").astype(str).str.strip()
+    )
+
+    products["Product_Name"] = (
+        products["Product_Name"].fillna("").astype(str).str.strip()
+    )
+
+    products["Category"] = (
+        products["Category"].fillna("").astype(str).str.strip()
+    )
+
+    products["Description"] = (
+        products["Description"].fillna("").astype(str).str.strip()
+    )
+
+    products["Offer"] = (
+        products["Offer"].fillna("").astype(str).str.strip()
+    )
+
+    products["Price"] = pd.to_numeric(
+        products["Price"], errors="coerce"
+    ).fillna(0)
+
+    products["Stock"] = pd.to_numeric(
+        products["Stock"], errors="coerce"
+    ).fillna(0).astype(int)
+
+    return products
+
+
+try:
+    df = get_product_data()
+except Exception as error:
+    st.error(f"Product database loading error: {error}")
+    st.stop()
+
+
+if df.empty:
+    st.error("Product data not found. Please check data/supermarket.csv.")
+    st.stop()
 
 
 # =========================================================
 # SESSION STATE
 # =========================================================
 
-DEFAULTS = {
-    "messages": [],
-    "cart": {},
-    "orders": [],
-    "last_order": None,
-    "pending_chat_order": None,
-}
+if "cart" not in st.session_state:
+    st.session_state.cart = {}
 
-for key, value in DEFAULTS.items():
-    if key not in st.session_state:
-        st.session_state[key] = value
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+if "orders" not in st.session_state:
+    st.session_state.orders = []
+
+if "last_order" not in st.session_state:
+    st.session_state.last_order = None
+
+if "pending_chat_order" not in st.session_state:
+    st.session_state.pending_chat_order = {}
 
 
 # =========================================================
 # COMMON FUNCTIONS
 # =========================================================
 
-def money(value):
-    return f"₹{float(value):,.2f}".replace(".00", "")
+def money(amount):
+    return f"₹{float(amount):,.2f}"
 
 
-def normalize_text(value):
-    value = str(value).lower().strip()
-    value = re.sub(r"[^\w\s]", " ", value)
-    return re.sub(r"\s+", " ", value)
-
-
-def normalize_filename(value):
-    return re.sub(r"[^a-z0-9]", "", str(value).lower())
+def normalize_text(text):
+    text = str(text).lower().strip()
+    text = re.sub(r"[^a-z0-9\u0B80-\u0BFF\s]", " ", text)
+    text = re.sub(r"\s+", " ", text)
+    return text
 
 
 def get_product_by_id(product_id):
+
     result = df[
-        df["Product_ID"].astype(str) == str(product_id)
+        df["Product_ID"].astype(str).str.lower()
+        == str(product_id).lower()
     ]
-    return None if result.empty else result.iloc[0].to_dict()
+
+    if result.empty:
+        return None
+
+    return result.iloc[0]
 
 
-def product_record(product_name):
-    result = df[
-        df["Product_Name"].astype(str).str.lower()
-        == str(product_name).lower()
-    ]
-    return None if result.empty else result.iloc[0].to_dict()
+def product_record(product):
+
+    return {
+        "Product_ID": str(product["Product_ID"]),
+        "Product_Name": str(product["Product_Name"]),
+        "Category": str(product["Category"]),
+        "Price": float(product["Price"]),
+        "Stock": int(product["Stock"]),
+        "Offer": str(product["Offer"]),
+        "Description": str(product["Description"])
+    }
 
 
-# =========================================================
-# IMPROVED PRODUCT IMAGE FINDER
-# =========================================================
+def get_offer_percentage(offer):
 
-def get_image_path(product_name, product_id=None):
+    text = str(offer)
+
+    match = re.search(r"(\d+(?:\.\d+)?)\s*%", text)
+
+    if match:
+        percentage = float(match.group(1))
+
+        if 0 < percentage <= 100:
+            return percentage
+
+    return 0
+
+
+def get_discounted_price(product):
+
+    price = float(product["Price"])
+    percentage = get_offer_percentage(product["Offer"])
+
+    if percentage > 0:
+        return price - (price * percentage / 100)
+
+    return price
+
+
+def get_product_image(product):
+
+    product_id = str(product["Product_ID"]).strip()
+    product_name = str(product["Product_Name"]).strip()
 
     if not os.path.isdir(IMAGE_DIR):
         return None
 
-    image_map = {
-        "rice 5kg": "P001",
-        "sugar 1kg": "P002",
-        "oil 1l": "P003",
-        "cooking oil 1l": "P003",
-        "milk 1l": "P004",
-        "biscuits": "P005",
-        "soap": "P006",
-        "shampoo": "P007",
-        "tea powder 250g": "P008",
-        "coffee 200g": "P009",
-        "toothpaste": "P010",
-        "wheat flour 1kg": "P011",
-        "detergent 1kg": "P012",
-        "eggs 12pcs": "P013",
-        "apple 1kg": "P014",
-        "banana 1kg": "P015",
-    }
+    files = os.listdir(IMAGE_DIR)
 
-    extensions = {
-        ".jpg",
-        ".jpeg",
-        ".png",
-        ".webp",
-    }
+    extensions = [".jpg", ".jpeg", ".png", ".webp"]
 
-    candidates = []
-
-    if product_id:
-        candidates.append(str(product_id).strip())
-
-    if product_name:
-        name = str(product_name).strip()
-        candidates.append(name)
-
-        mapped_id = image_map.get(name.lower())
-
-        if mapped_id:
-            candidates.append(mapped_id)
-
-    if product_name:
-        mapped_id = image_map.get(
-            str(product_name).strip().lower()
-        )
-
-        if mapped_id:
-            candidates.append(mapped_id)
-
-    # Remove duplicate candidate names
-    candidates = list(dict.fromkeys(candidates))
-
-    try:
-        files = os.listdir(IMAGE_DIR)
-    except OSError:
-        return None
-
-    # First: exact filename matching
-    for candidate in candidates:
-
-        for filename in files:
-
-            stem, extension = os.path.splitext(filename)
-
-            if (
-                stem.lower() == candidate.lower()
-                and extension.lower() in extensions
-            ):
-                full_path = os.path.join(IMAGE_DIR, filename)
-
-                if os.path.isfile(full_path):
-                    return full_path
-
-    # Second: normalized filename matching
-    normalized_candidates = [
-        normalize_filename(candidate)
-        for candidate in candidates
+    possible_names = [
+        product_id,
+        product_name,
+        product_name.replace(" ", "_"),
+        product_name.replace(" ", "")
     ]
 
     for filename in files:
 
-        stem, extension = os.path.splitext(filename)
+        name_without_extension, extension = os.path.splitext(filename)
 
         if extension.lower() not in extensions:
             continue
 
-        normalized_stem = normalize_filename(stem)
+        for possible in possible_names:
 
-        if normalized_stem in normalized_candidates:
-
-            full_path = os.path.join(IMAGE_DIR, filename)
-
-            if os.path.isfile(full_path):
-                return full_path
-
-    # Third: match Product ID at the beginning of filename
-    if product_id:
-
-        product_id_lower = str(product_id).lower()
-
-        for filename in files:
-
-            stem, extension = os.path.splitext(filename)
-
-            if extension.lower() not in extensions:
-                continue
-
-            if stem.lower().startswith(product_id_lower):
-
-                full_path = os.path.join(IMAGE_DIR, filename)
-
-                if os.path.isfile(full_path):
-                    return full_path
+            if name_without_extension.lower() == possible.lower():
+                return os.path.join(IMAGE_DIR, filename)
 
     return None
-
-
-# =========================================================
-# OFFER FUNCTIONS
-# =========================================================
-
-def get_offer_percent(offer_text):
-
-    match = re.fullmatch(
-        r"\s*(\d+(?:\.\d+)?)\s*%\s*",
-        str(offer_text),
-    )
-
-    if not match:
-        return None
-
-    percentage = float(match.group(1))
-
-    if percentage <= 0 or percentage >= 100:
-        return None
-
-    return percentage
-
-
-def discounted_price(product):
-
-    percentage = get_offer_percent(
-        product.get("Offer", "0%")
-    )
-
-    if percentage is None:
-        return None
-
-    return float(product["Price"]) * (
-        1 - percentage / 100
-    )
-
-
-# =========================================================
-# ORDER DATABASE
-# =========================================================
-
-def load_saved_orders():
-
-    os.makedirs(DATA_DIR, exist_ok=True)
-
-    if not os.path.exists(ORDERS_FILE):
-        return pd.DataFrame(columns=ORDER_COLUMNS)
-
-    try:
-
-        saved = pd.read_csv(
-            ORDERS_FILE,
-            dtype=str,
-            keep_default_na=False,
-        )
-
-        for column in ORDER_COLUMNS:
-            if column not in saved.columns:
-                saved[column] = ""
-
-        saved = saved[ORDER_COLUMNS]
-
-        saved["payment_method"] = (
-            saved["payment_method"].replace("", "Not recorded")
-        )
-
-        saved["payment_status"] = (
-            saved["payment_status"].replace(
-                "", "Not paid - demo"
-            )
-        )
-
-        return saved
-
-    except Exception as error:
-
-        st.error(f"Order database error: {error}")
-
-        return pd.DataFrame(columns=ORDER_COLUMNS)
-
-
-def save_order(order):
-
-    os.makedirs(DATA_DIR, exist_ok=True)
-
-    orders_df = load_saved_orders()
-
-    order_id = str(order["order_id"])
-
-    if not orders_df.empty:
-
-        if (
-            orders_df["order_id"].astype(str) == order_id
-        ).any():
-            raise ValueError("This Order ID already exists.")
-
-    row = {
-        "order_id": order_id,
-        "order_date": order["order_date"],
-        "customer_name": order["customer_name"],
-        "mobile": order["mobile"],
-        "address": order["address"],
-        "total": float(order["total"]),
-        "items": json.dumps(
-            order["items"],
-            ensure_ascii=False,
-        ),
-        "status": order.get("status", "Pending"),
-        "payment_method": order.get(
-            "payment_method", "Not selected"
-        ),
-        "payment_status": order.get(
-            "payment_status", "Not paid - demo"
-        ),
-    }
-
-    updated = pd.concat(
-        [orders_df, pd.DataFrame([row])],
-        ignore_index=True,
-    )
-
-    temp_file = ORDERS_FILE + ".tmp"
-
-    updated[ORDER_COLUMNS].to_csv(
-        temp_file,
-        index=False,
-        encoding="utf-8-sig",
-    )
-
-    os.replace(temp_file, ORDERS_FILE)
-
-
-def update_saved_order_status(order_id, new_status):
-
-    orders_df = load_saved_orders()
-
-    if orders_df.empty:
-        return False
-
-    matches = (
-        orders_df["order_id"].astype(str) == str(order_id)
-    )
-
-    if not matches.any():
-        return False
-
-    orders_df.loc[matches, "status"] = new_status
-
-    temp_file = ORDERS_FILE + ".tmp"
-
-    orders_df[ORDER_COLUMNS].to_csv(
-        temp_file,
-        index=False,
-        encoding="utf-8-sig",
-    )
-
-    os.replace(temp_file, ORDERS_FILE)
-
-    return True
-
-
-def format_order_items(items_value):
-
-    try:
-
-        items = (
-            json.loads(items_value)
-            if isinstance(items_value, str)
-            else items_value
-        )
-
-        if not isinstance(items, dict):
-            return str(items_value)
-
-        readable = []
-
-        for product_id, quantity in items.items():
-
-            product = get_product_by_id(product_id)
-
-            name = (
-                product["Product_Name"]
-                if product
-                else f"Product {product_id}"
-            )
-
-            readable.append(f"{name} × {quantity}")
-
-        return ", ".join(readable)
-
-    except Exception:
-        return str(items_value)
 
 
 # =========================================================
 # PRODUCT ALIASES
 # =========================================================
 
-ALIASES = {
-    "arisi": "Rice 5kg",
-    "rice": "Rice 5kg",
-    "சாதம்": "Rice 5kg",
-    "அரிசி": "Rice 5kg",
+PRODUCT_ALIASES = {
 
-    "sakkarai": "Sugar 1kg",
-    "sugar": "Sugar 1kg",
-    "சர்க்கரை": "Sugar 1kg",
+    "rice": [
+        "arisi", "அரிசி", "rice", "pacharisi",
+        "ponni rice", "raw rice"
+    ],
 
-    "ennai": "Oil 1L",
-    "oil": "Oil 1L",
-    "எண்ணெய்": "Oil 1L",
+    "sugar": [
+        "sakkarai", "சர்க்கரை", "sugar"
+    ],
 
-    "paal": "Milk 1L",
-    "milk": "Milk 1L",
-    "பால்": "Milk 1L",
+    "oil": [
+        "ennai", "எண்ணெய்", "oil", "cooking oil"
+    ],
 
-    "biscuit": "Biscuits",
-    "biscuits": "Biscuits",
-    "பிஸ்கட்": "Biscuits",
+    "milk": [
+        "paal", "பால்", "milk"
+    ],
 
-    "soap": "Soap",
-    "சோப்பு": "Soap",
+    "biscuits": [
+        "biscuit", "biscuits", "பிஸ்கட்"
+    ],
 
-    "shampoo": "Shampoo",
-    "ஷாம்பு": "Shampoo",
+    "soap": [
+        "soap", "சோப்பு"
+    ],
 
-    "tea": "Tea Powder 250g",
-    "tea powder": "Tea Powder 250g",
+    "shampoo": [
+        "shampoo", "ஷாம்பு"
+    ],
 
-    "coffee": "Coffee 200g",
-    "காபி": "Coffee 200g",
+    "tea": [
+        "tea", "தேயிலை", "tea powder"
+    ],
 
-    "toothpaste": "Toothpaste",
-    "பற்பசை": "Toothpaste",
+    "coffee": [
+        "coffee", "காபி"
+    ],
 
-    "wheat": "Wheat Flour 1kg",
-    "wheat flour": "Wheat Flour 1kg",
-    "godhumai maavu": "Wheat Flour 1kg",
+    "toothpaste": [
+        "toothpaste", "பற்பசை"
+    ],
 
-    "detergent": "Detergent 1kg",
-    "washing powder": "Detergent 1kg",
+    "wheat flour": [
+        "wheat flour", "atta", "கோதுமை மாவு"
+    ],
 
-    "egg": "Eggs 12pcs",
-    "eggs": "Eggs 12pcs",
-    "முட்டை": "Eggs 12pcs",
+    "detergent": [
+        "detergent", "washing powder", "சலவை தூள்"
+    ],
 
-    "apple": "Apple 1kg",
-    "ஆப்பிள்": "Apple 1kg",
+    "eggs": [
+        "egg", "eggs", "முட்டை"
+    ],
 
-    "banana": "Banana 1kg",
-    "வாழைப்பழம்": "Banana 1kg",
+    "apple": [
+        "apple", "ஆப்பிள்"
+    ],
+
+    "banana": [
+        "banana", "வாழைப்பழம்"
+    ]
 }
 
 
 def find_product(question):
 
-    q = normalize_text(question)
+    question = normalize_text(question)
 
-    product_names = sorted(
-        df["Product_Name"].astype(str).tolist(),
-        key=len,
-        reverse=True,
-    )
+    # Exact product-name matching
+    for _, product in df.iterrows():
 
-    for name in product_names:
+        product_name = normalize_text(product["Product_Name"])
 
-        if normalize_text(name) in q:
-            return name
+        if product_name and product_name in question:
+            return product
 
-    for alias in sorted(
-        ALIASES,
-        key=len,
-        reverse=True,
-    ):
+    # Alias matching
+    for alias_group, aliases in PRODUCT_ALIASES.items():
 
-        if normalize_text(alias) in q:
-            return ALIASES[alias]
+        for alias in aliases:
+
+            if normalize_text(alias) in question:
+
+                for _, product in df.iterrows():
+
+                    product_name = normalize_text(
+                        product["Product_Name"]
+                    )
+
+                    if (
+                        alias_group in product_name
+                        or product_name in normalize_text(alias_group)
+                    ):
+                        return product
+
+    # Partial product-name matching
+    words = question.split()
+
+    for _, product in df.iterrows():
+
+        product_name = normalize_text(product["Product_Name"])
+
+        for word in words:
+
+            if len(word) >= 3 and word in product_name:
+                return product
 
     return None
-
-
-# =========================================================
-# PRODUCT DISPLAY
-# =========================================================
-
-def product_card(
-    product,
-    key_prefix,
-    show_add_button=True,
-):
-
-    pid = str(product["Product_ID"])
-    name = str(product["Product_Name"])
-
-    with st.container(border=True):
-
-        image_path = get_image_path(name, pid)
-
-        if image_path:
-
-            try:
-                st.image(
-                    image_path,
-                    caption=name,
-                    use_container_width=True,
-                )
-
-            except Exception as error:
-
-                st.warning(
-                    f"Image display problem: {error}"
-                )
-
-                st.markdown(
-                    "<div style='text-align:center;font-size:60px;'>🛒</div>",
-                    unsafe_allow_html=True,
-                )
-
-        else:
-
-            st.markdown(
-                "<div style='text-align:center;font-size:60px;'>🛒</div>",
-                unsafe_allow_html=True,
-            )
-
-            st.caption(
-                f"Image not found for {name} ({pid})"
-            )
-
-        st.subheader(name)
-
-        st.caption(
-            str(product.get("Category", ""))
-        )
-
-        price = float(product["Price"])
-
-        st.markdown(f"### {money(price)}")
-
-        stock = int(product["Stock"])
-
-        if stock <= 0:
-            st.error("Out of Stock")
-        elif stock <= 10:
-            st.warning(f"Low Stock: {stock}")
-        else:
-            st.success(f"In Stock: {stock}")
-
-        offer = str(product.get("Offer", "0%"))
-
-        if offer not in ("0%", "0", "", "None", "nan"):
-
-            st.markdown(f"🎉 Offer: **{offer}**")
-
-            sale_price = discounted_price(product)
-
-            if sale_price is not None:
-                st.caption(
-                    f"Offer price: {money(sale_price)}"
-                )
-
-        st.caption(
-            str(product.get("Description", ""))
-        )
-
-        if show_add_button and stock > 0:
-
-            if st.button(
-                "🛒 Add to Cart",
-                key=f"{key_prefix}_{pid}",
-                use_container_width=True,
-            ):
-
-                current_qty = int(
-                    st.session_state.cart.get(pid, 0)
-                )
-
-                if current_qty + 1 > stock:
-
-                    st.warning(
-                        f"Only {stock} items available."
-                    )
-
-                else:
-
-                    st.session_state.cart[pid] = (
-                        current_qty + 1
-                    )
-
-                    st.toast(f"{name} added to cart!")
-
-                    st.rerun()
-
-
-def show_product_cards(
-    products,
-    key_prefix,
-    show_add_button=True,
-):
-
-    if products is None or len(products) == 0:
-        st.info("No products found.")
-        return
-
-    if isinstance(products, pd.DataFrame):
-        records = products.to_dict("records")
-    else:
-        records = products
-
-    columns = st.columns(3)
-
-    for index, product in enumerate(records):
-
-        with columns[index % 3]:
-
-            product_card(
-                product,
-                f"{key_prefix}_{index}",
-                show_add_button,
-            )
 
 
 # =========================================================
 # CART FUNCTIONS
 # =========================================================
 
-def cart_summary():
-
-    lines = []
-    total = 0.0
-    valid_items = {}
-
-    for product_id, quantity in list(
-        st.session_state.cart.items()
-    ):
-
-        product = get_product_by_id(product_id)
-
-        if not product:
-            continue
-
-        quantity = int(quantity)
-        price = float(product["Price"])
-        subtotal = price * quantity
-
-        total += subtotal
-
-        valid_items[str(product_id)] = quantity
-
-        lines.append({
-            "product": product,
-            "quantity": quantity,
-            "subtotal": subtotal,
-        })
-
-    return lines, total, valid_items
-
-
-def add_to_cart(product, quantity):
+def add_to_cart(product, quantity=1):
 
     product_id = str(product["Product_ID"])
 
     quantity = max(1, int(quantity))
 
-    current_quantity = int(
-        st.session_state.cart.get(product_id, 0)
-    )
+    current_quantity = st.session_state.cart.get(product_id, 0)
 
-    requested_total = current_quantity + quantity
+    new_quantity = current_quantity + quantity
 
     available_stock = int(product["Stock"])
 
     if available_stock <= 0:
-        return False, f"{product['Product_Name']} is out of stock."
+        return False, "This product is out of stock."
 
-    if requested_total > available_stock:
-        return False, f"Only {available_stock} units are available."
+    if new_quantity > available_stock:
+        return False, f"Only {available_stock} items are available."
 
-    st.session_state.cart[product_id] = requested_total
+    st.session_state.cart[product_id] = new_quantity
 
-    return True, (
-        f"✅ {quantity} × {product['Product_Name']} added to cart."
+    return True, f"{quantity} x {product['Product_Name']} added to cart."
+
+
+def remove_from_cart(product_id):
+
+    if product_id in st.session_state.cart:
+        del st.session_state.cart[product_id]
+
+
+def update_cart_quantity(product_id, quantity):
+
+    product = get_product_by_id(product_id)
+
+    if product is None:
+        return
+
+    quantity = int(quantity)
+
+    if quantity <= 0:
+        remove_from_cart(product_id)
+        return
+
+    if quantity > int(product["Stock"]):
+        st.warning(
+            f"Only {product['Stock']} items are available."
+        )
+        return
+
+    st.session_state.cart[product_id] = quantity
+
+
+def get_cart_items():
+
+    items = []
+
+    for product_id, quantity in st.session_state.cart.items():
+
+        product = get_product_by_id(product_id)
+
+        if product is None:
+            continue
+
+        price = get_discounted_price(product)
+
+        items.append({
+            "Product_ID": product_id,
+            "Product_Name": product["Product_Name"],
+            "Quantity": int(quantity),
+            "Price": price,
+            "Total": price * int(quantity)
+        })
+
+    return items
+
+
+def get_cart_total():
+
+    items = get_cart_items()
+
+    return sum(item["Total"] for item in items)
+
+
+def get_cart_count():
+
+    return sum(st.session_state.cart.values())
+
+
+# =========================================================
+# ORDER MANAGEMENT
+# =========================================================
+
+ORDER_COLUMNS = [
+    "Order_ID",
+    "Customer_Name",
+    "Mobile",
+    "Address",
+    "Payment_Method",
+    "Payment_Status",
+    "Items",
+    "Total_Amount",
+    "Order_Status",
+    "Order_Date"
+]
+
+
+def load_saved_orders():
+
+    if not os.path.exists(ORDERS_FILE):
+        return pd.DataFrame(columns=ORDER_COLUMNS)
+
+    try:
+
+        orders = pd.read_csv(ORDERS_FILE)
+
+        for column in ORDER_COLUMNS:
+
+            if column not in orders.columns:
+                orders[column] = ""
+
+        return orders[ORDER_COLUMNS]
+
+    except Exception:
+        return pd.DataFrame(columns=ORDER_COLUMNS)
+
+
+def save_order(order):
+
+    orders = load_saved_orders()
+
+    new_order = pd.DataFrame([order])
+
+    orders = pd.concat(
+        [orders, new_order],
+        ignore_index=True
     )
 
+    temp_file = ORDERS_FILE + ".tmp"
 
-def remove_from_cart(product):
+    orders.to_csv(temp_file, index=False)
+
+    os.replace(temp_file, ORDERS_FILE)
+
+
+def update_order_status(order_id, new_status):
+
+    orders = load_saved_orders()
+
+    if orders.empty:
+        return False
+
+    orders.loc[
+        orders["Order_ID"].astype(str) == str(order_id),
+        "Order_Status"
+    ] = new_status
+
+    orders.to_csv(ORDERS_FILE, index=False)
+
+    return True
+
+
+def create_order(
+    customer_name,
+    mobile,
+    address,
+    payment_method
+):
+
+    items = get_cart_items()
+
+    if not items:
+        return None
+
+    order_id = "RZ" + uuid.uuid4().hex[:8].upper()
+
+    total_amount = sum(
+        item["Total"] for item in items
+    )
+
+    order_items = json.dumps(
+        items,
+        ensure_ascii=False
+    )
+
+    order = {
+        "Order_ID": order_id,
+        "Customer_Name": customer_name,
+        "Mobile": mobile,
+        "Address": address,
+        "Payment_Method": payment_method,
+        "Payment_Status": "Not Paid - Demo",
+        "Items": order_items,
+        "Total_Amount": total_amount,
+        "Order_Status": "Confirmed",
+        "Order_Date": datetime.now().strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+    }
+
+    save_order(order)
+
+    st.session_state.last_order = order
+
+    st.session_state.cart = {}
+
+    return order
+
+
+# =========================================================
+# PRODUCT DISPLAY
+# =========================================================
+
+def display_product_card(product, key_prefix="product"):
 
     product_id = str(product["Product_ID"])
 
-    if product_id not in st.session_state.cart:
-        return False
+    image_path = get_product_image(product)
 
-    del st.session_state.cart[product_id]
+    st.markdown('<div class="product-card">', unsafe_allow_html=True)
 
-    return True
+    if image_path:
+        st.image(image_path, use_container_width=True)
+
+    st.subheader(str(product["Product_Name"]))
+
+    st.caption(
+        f"Category: {product['Category']}"
+    )
+
+    price = get_discounted_price(product)
+
+    if get_offer_percentage(product["Offer"]) > 0:
+
+        st.markdown(
+            f"""
+            <div class="price">{money(price)}</div>
+            <div class="offer">
+                {product['Offer']}
+                <del>{money(product['Price'])}</del>
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+
+    else:
+
+        st.markdown(
+            f'<div class="price">{money(price)}</div>',
+            unsafe_allow_html=True
+        )
+
+    st.write(f"Stock: {product['Stock']}")
+
+    if str(product["Description"]).strip():
+        st.caption(str(product["Description"]))
+
+    quantity = st.number_input(
+        "Quantity",
+        min_value=1,
+        max_value=max(1, int(product["Stock"])),
+        value=1,
+        key=f"{key_prefix}_qty_{product_id}"
+    )
+
+    if st.button(
+        "🛒 Add to Cart",
+        key=f"{key_prefix}_add_{product_id}",
+        use_container_width=True
+    ):
+
+        success, message = add_to_cart(product, quantity)
+
+        if success:
+            st.success(message)
+        else:
+            st.error(message)
+
+        st.rerun()
+
+    st.markdown("</div>", unsafe_allow_html=True)
+
+
+def display_product_grid(products, key_prefix="grid", columns=3):
+
+    if products.empty:
+        st.info("No products found.")
+        return
+
+    product_columns = st.columns(columns)
+
+    for index, (_, product) in enumerate(products.iterrows()):
+
+        with product_columns[index % columns]:
+
+            display_product_card(
+                product,
+                key_prefix=f"{key_prefix}_{index}"
+            )
 
 
 # =========================================================
@@ -811,37 +732,35 @@ def remove_from_cart(product):
 
 def is_any(text, words):
 
-    normalized = normalize_text(text)
+    text = normalize_text(text)
 
     return any(
-        normalize_text(word) in normalized
+        normalize_text(word) in text
         for word in words
     )
 
 
 def extract_quantity(question):
 
+    question = normalize_text(question)
+
+    # Match explicit quantity patterns first.
     patterns = [
-        r"\b(\d+)\s*(?:x|qty|quantity|pcs|pieces|items?)?\b",
-        r"\b(?:add|buy|order)\s+(\d+)\b",
+        r"\bqty\s*(\d+)\b",
+        r"\bquantity\s*(\d+)\b",
+        r"\b(\d+)\s*(?:pcs|pieces|items|numbers|nos)\b",
+        r"\b(?:add|buy|order|need|want)\s+(\d+)\b",
+        r"\b(\d+)\s+(?:add|buy|order|please)\b"
     ]
 
     for pattern in patterns:
 
-        match = re.search(pattern, question.lower())
+        match = re.search(pattern, question)
 
         if match:
+            return max(1, int(match.group(1)))
 
-            try:
-
-                value = int(match.group(1))
-
-                if 1 <= value <= 1000:
-                    return value
-
-            except ValueError:
-                pass
-
+    # Default quantity
     return 1
 
 
@@ -851,81 +770,163 @@ def is_add_to_cart_intent(question):
         question,
         [
             "add to cart",
-            "add in cart",
             "add cart",
-            "cart la add",
-            "cart ku add",
             "add pannunga",
             "add pannu",
-            "சேர்த்துவிடு",
-            "கார்ட்டில் சேர்",
-        ],
+            "cart la add",
+            "buy",
+            "purchase",
+            "order this",
+            "add product",
+            "venum",
+            "வேண்டும்",
+            "சேர்க்க"
+        ]
     )
 
 
 def build_product_context():
 
-    rows = []
+    context = []
 
     for _, product in df.iterrows():
 
-        sale_price = discounted_price(product.to_dict())
+        context.append({
+            "Product_ID": str(product["Product_ID"]),
+            "Product_Name": str(product["Product_Name"]),
+            "Category": str(product["Category"]),
+            "Price": float(product["Price"]),
+            "Stock": int(product["Stock"]),
+            "Offer": str(product["Offer"]),
+            "Description": str(product["Description"])
+        })
 
-        line = (
-            f"{product['Product_Name']} | "
-            f"Category: {product['Category']} | "
-            f"Price: {money(product['Price'])} | "
-            f"Stock: {int(product['Stock'])} | "
-            f"Offer: {product['Offer']}"
-        )
-
-        if sale_price is not None:
-            line += f" | Offer price: {money(sale_price)}"
-
-        rows.append(line)
-
-    return "\n".join(rows)
+    return context
 
 
-def ask_gemini(question):
+def ask_ai(question):
 
-    if generate_ai_response is None:
+    if not AI_AVAILABLE:
         return None
 
     try:
 
-        history = [
-            {
-                "role": message.get("role", "user"),
-                "content": message.get("content", ""),
-            }
-            for message in st.session_state.messages[-8:]
-        ]
+        history = st.session_state.messages[-8:]
 
         response = generate_ai_response(
             question,
             products_context=build_product_context(),
-            conversation_history=history,
+            conversation_history=history
         )
 
-        if not response:
-            return None
+        if response:
+            return str(response)
 
-        text_response = str(response).strip()
+    except Exception as error:
+        return f"AI response error: {error}"
 
-        if not text_response:
-            return None
+    return None
 
-        if "API KEY NOT FOUND" in text_response.upper():
-            return None
 
-        if "REPLYZO GEMINI ERROR" in text_response.upper():
-            return None
+# =========================================================
+# CHATBOT PRODUCT RESPONSE
+# =========================================================
 
-        return text_response
+def product_details_response(product):
 
-    except Exception:
-        return None
+    price = get_discounted_price(product)
+
+    offer_text = ""
+
+    if get_offer_percentage(product["Offer"]) > 0:
+        offer_text = f"\nOffer: {product['Offer']}"
+
+    return (
+        f"🛒 **{product['Product_Name']}**\n\n"
+        f"Product ID: {product['Product_ID']}\n\n"
+        f"Category: {product['Category']}\n\n"
+        f"Price: {money(price)}\n\n"
+        f"Available Stock: {product['Stock']}\n\n"
+        f"Description: {product['Description']}"
+        f"{offer_text}"
+    )
+
+
+def show_all_products_text():
+
+    lines = ["🛒 **Available Products**\n"]
+
+    for _, product in df.iterrows():
+
+        price = get_discounted_price(product)
+
+        lines.append(
+            f"- **{product['Product_Name']}** — "
+            f"{money(price)} | Stock: {product['Stock']}"
+        )
+
+    return "\n".join(lines)
+
+
+def show_offers_text():
+
+    offers = []
+
+    for _, product in df.iterrows():
+
+        percentage = get_offer_percentage(product["Offer"])
+
+        if percentage > 0:
+
+            discounted_price = get_discounted_price(product)
+
+            offers.append(
+                f"- **{product['Product_Name']}**: "
+                f"{product['Offer']} — {money(discounted_price)}"
+            )
+
+    if not offers:
+        return "Currently there are no active offers."
+
+    return "🎉 **Available Offers**\n\n" + "\n".join(offers)
+
+
+def show_categories_text():
+
+    categories = df["Category"].dropna().unique().tolist()
+
+    if not categories:
+        return "No categories available."
+
+    return (
+        "📂 **Available Categories**\n\n"
+        + "\n".join(f"- {category}" for category in categories)
+    )
+
+
+def show_cart_text():
+
+    items = get_cart_items()
+
+    if not items:
+        return "🛒 Your cart is empty. Add some products first!"
+
+    lines = ["🛒 **Your Shopping Cart**\n"]
+
+    for item in items:
+
+        lines.append(
+            f"- {item['Product_Name']} x {item['Quantity']} "
+            f"= {money(item['Total'])}"
+        )
+
+    lines.append(
+        f"\n**Total Amount: {money(get_cart_total())}**"
+    )
+
+    lines.append("\nType **checkout** to place your order.")
+
+    return "\n".join(lines)
 
 
 # =========================================================
@@ -934,208 +935,128 @@ def ask_gemini(question):
 
 def start_chat_checkout():
 
-    lines, total, valid_items = cart_summary()
-
-    if not lines:
-        return (
-            "உங்கள் cart காலியாக உள்ளது. முதலில் products add செய்யுங்கள்.",
-            [],
-        )
+    if not st.session_state.cart:
+        return "Your cart is empty. Add products before checkout."
 
     st.session_state.pending_chat_order = {
         "step": "name",
         "customer_name": "",
         "mobile": "",
         "address": "",
-        "payment_method": "",
-        "items": valid_items,
-        "total": total,
+        "payment_method": ""
     }
 
-    return (
-        "🧾 Chat Checkout தொடங்கலாம்!\n\n"
-        "முதலில் உங்கள் Customer Name-ஐ அனுப்புங்கள்.",
-        [],
-    )
-
-
-def create_confirmed_chat_order():
-
-    pending = st.session_state.pending_chat_order
-
-    order_id = "RZ" + uuid.uuid4().hex[:8].upper()
-
-    order = {
-        "order_id": order_id,
-        "order_date": datetime.now().strftime(
-            "%Y-%m-%d %H:%M:%S"
-        ),
-        "customer_name": pending["customer_name"],
-        "mobile": pending["mobile"],
-        "address": pending["address"],
-        "total": float(pending["total"]),
-        "items": dict(pending["items"]),
-        "status": "Pending",
-        "payment_method": pending.get(
-            "payment_method", "Cash on Delivery"
-        ),
-        "payment_status": "Not paid - demo",
-    }
-
-    try:
-        save_order(order)
-
-    except Exception as error:
-        return (
-            "❌ Order save செய்ய முடியவில்லை.\n"
-            f"Error: {error}\n"
-            "உங்கள் cart பாதுகாக்கப்பட்டுள்ளது."
-        )
-
-    st.session_state.orders.append(order)
-    st.session_state.last_order = order
-    st.session_state.cart = {}
-    st.session_state.pending_chat_order = None
-
-    return (
-        f"🎉 **Order Confirmed Successfully!**\n\n"
-        f"**Order ID:** {order_id}\n"
-        f"**Customer:** {order['customer_name']}\n"
-        f"**Mobile:** {order['mobile']}\n"
-        f"**Total:** {money(order['total'])}\n"
-        f"**Payment Method:** {order['payment_method']}\n"
-        f"**Payment Status:** Not paid - demo\n\n"
-        "உங்கள் Order Admin Orders பகுதியில் பதிவு செய்யப்பட்டது.\n\n"
-        "குறிப்பு: இது Demo Order மட்டுமே. "
-        "உண்மையான Payment அல்லது Delivery நடைபெறவில்லை."
-    )
+    return "Let's place your order!\n\nPlease enter your **name**."
 
 
 def handle_pending_chat_checkout(question):
 
     pending = st.session_state.pending_chat_order
-    q = normalize_text(question)
 
-    if is_any(q, ["cancel", "cancel order", "வேண்டாம்", "ரத்து", "stop"]):
+    if not pending:
+        return None
 
-        st.session_state.pending_chat_order = None
+    text = str(question).strip()
 
-        return (
-            "Chat checkout cancel செய்யப்பட்டது. உங்கள் cart மாற்றப்படவில்லை.",
-            [],
-        )
+    normalized = normalize_text(text)
 
-    if pending["step"] == "name":
+    if normalized in ["cancel", "stop", "cancel order"]:
 
-        if len(str(question).strip()) < 2:
-            return "தயவுசெய்து சரியான Customer Name அனுப்புங்கள்.", []
+        st.session_state.pending_chat_order = {}
 
-        pending["customer_name"] = str(question).strip()
+        return "Checkout cancelled."
+
+    step = pending.get("step")
+
+    if step == "name":
+
+        if len(text) < 2:
+            return "Please enter a valid customer name."
+
+        pending["customer_name"] = text
         pending["step"] = "mobile"
 
-        return (
-            "நன்றி! இப்போது 10 இலக்க Mobile Number அனுப்புங்கள்.",
-            [],
-        )
+        return "Please enter your 10-digit mobile number."
 
-    if pending["step"] == "mobile":
+    if step == "mobile":
 
-        mobile = re.sub(r"\D", "", str(question))
+        mobile = re.sub(r"\D", "", text)
 
-        if not re.fullmatch(r"[6-9]\d{9}", mobile):
-            return (
-                "சரியான 10 இலக்க இந்திய Mobile Number அனுப்புங்கள்.",
-                [],
-            )
+        if len(mobile) != 10:
+            return "Please enter a valid 10-digit mobile number."
 
         pending["mobile"] = mobile
         pending["step"] = "address"
 
-        return "இப்போது உங்கள் Delivery Address அனுப்புங்கள்.", []
+        return "Please enter your delivery address."
 
-    if pending["step"] == "address":
+    if step == "address":
 
-        address = str(question).strip()
+        if len(text) < 5:
+            return "Please enter a valid address."
 
-        if len(address) < 5:
-            return "முழுமையான Delivery Address அனுப்புங்கள்.", []
-
-        pending["address"] = address
+        pending["address"] = text
         pending["step"] = "payment"
 
         return (
-            "💳 Payment Method தேர்வு செய்யுங்கள்:\n\n"
-            "1. COD – Cash on Delivery\n"
-            "2. UPI – Demo\n"
-            "3. Card – Demo\n\n"
-            "COD / UPI / CARD என்று அனுப்புங்கள்.",
-            [],
+            "Choose your payment method:\n\n"
+            "1. Cash on Delivery\n"
+            "2. UPI (Demo)\n\n"
+            "Type COD or UPI."
         )
 
-    if pending["step"] == "payment":
+    if step == "payment":
 
-        payment_choices = {
-            "cod": "Cash on Delivery",
-            "cash": "Cash on Delivery",
-            "cash on delivery": "Cash on Delivery",
-            "1": "Cash on Delivery",
-            "upi": "UPI Demo",
-            "2": "UPI Demo",
-            "card": "Card Demo",
-            "3": "Card Demo",
-        }
+        if normalized in ["cod", "cash", "cash on delivery", "1"]:
 
-        payment_method = payment_choices.get(q)
+            pending["payment_method"] = "Cash on Delivery"
 
-        if not payment_method:
-            return "COD, UPI அல்லது CARD என்று தேர்வு செய்யுங்கள்.", []
+        elif normalized in ["upi", "2"]:
 
-        pending["payment_method"] = payment_method
+            pending["payment_method"] = "UPI - Demo"
+
+        else:
+            return "Please type COD or UPI."
+
         pending["step"] = "confirm"
 
-        item_lines = []
-        total = 0.0
+        return (
+            "Please confirm your order:\n\n"
+            f"Customer: {pending['customer_name']}\n\n"
+            f"Mobile: {pending['mobile']}\n\n"
+            f"Address: {pending['address']}\n\n"
+            f"Payment: {pending['payment_method']}\n\n"
+            f"Total: {money(get_cart_total())}\n\n"
+            "Type **YES** to confirm or **CANCEL** to stop."
+        )
 
-        for product_id, quantity in pending["items"].items():
+    if step == "confirm":
 
-            product = get_product_by_id(product_id)
+        if normalized in ["yes", "confirm", "ok", "ஆம்"]:
 
-            if not product:
-                continue
-
-            subtotal = float(product["Price"]) * int(quantity)
-            total += subtotal
-
-            item_lines.append(
-                f"• {product['Product_Name']} × {quantity} = {money(subtotal)}"
+            order = create_order(
+                pending["customer_name"],
+                pending["mobile"],
+                pending["address"],
+                pending["payment_method"]
             )
 
-        pending["total"] = total
+            st.session_state.pending_chat_order = {}
 
-        return (
-            "📋 **Order Summary – சரிபார்க்கவும்**\n\n"
-            f"**Name:** {pending['customer_name']}\n"
-            f"**Mobile:** {pending['mobile']}\n"
-            f"**Address:** {pending['address']}\n\n"
-            + "\n".join(item_lines)
-            + f"\n\n**Total: {money(total)}**\n"
-            f"**Payment Method:** {payment_method}\n\n"
-            "Order place செய்ய YES / CONFIRM அனுப்புங்கள்.\n"
-            "Cancel செய்ய CANCEL அனுப்புங்கள்.",
-            [],
-        )
+            if order is None:
+                return "Unable to create order. Your cart may be empty."
 
-    if pending["step"] == "confirm":
+            return (
+                "🎉 **Order Confirmed Successfully!**\n\n"
+                f"Order ID: {order['Order_ID']}\n\n"
+                f"Total: {money(order['Total_Amount'])}\n\n"
+                "Payment Status: Not Paid - Demo\n\n"
+                "Thank you for shopping with REPLYZO!"
+            )
 
-        if is_any(q, ["yes", "confirm", "ஆம்", "ஆமாம்", "சரி", "உறுதி"]):
-            return create_confirmed_chat_order(), []
+        return "Type YES to confirm or CANCEL to stop."
 
-        return (
-            "Order இன்னும் place செய்யப்படவில்லை. YES / CONFIRM அல்லது CANCEL அனுப்புங்கள்.",
-            [],
-        )
-
-    return "தொடர முடியவில்லை. மீண்டும் முயற்சிக்கவும்.", []
+    return None
 
 
 # =========================================================
@@ -1144,914 +1065,910 @@ def handle_pending_chat_checkout(question):
 
 def chatbot_response(question):
 
-    q = normalize_text(question)
+    question = str(question).strip()
 
-    if not q:
-        return "Please enter your question.", []
+    if not question:
+        return "Please enter your question."
 
+    normalized = normalize_text(question)
+
+    # Continue checkout conversation
     if st.session_state.pending_chat_order:
+
         return handle_pending_chat_checkout(question)
 
     # Greetings
-
-    if is_any(q, ["hello", "hi", "hai", "hey", "வணக்கம்", "vanakkam"]):
+    if is_any(
+        normalized,
+        ["hello", "hi", "hey", "vanakkam", "வணக்கம்"]
+    ):
 
         return (
-            "வணக்கம்! ❤️ Welcome to REPLYZO Supermarket!\n\n"
-            "நான் Products, Price, Stock, Offers, Cart மற்றும் Checkout செய்ய உதவுவேன்.\n\n"
-            "உதாரணம்: Rice price enna? / 2 Rice add pannunga / En cart la enna irukku?",
-            [],
+            "Hello! 👋 Welcome to REPLYZO Supermarket AI Assistant.\n\n"
+            "I can help you with product details, prices, offers, "
+            "stock availability and shopping orders.\n\n"
+            "What would you like to know?"
         )
 
-    # Cart view
-
-    if is_any(q, [
-        "show cart", "view cart", "my cart", "cart items",
-        "cart la enna", "cart la irukku", "en cart",
-        "என் கார்ட்", "கார்ட்டில் என்ன",
-    ]):
-
-        lines, total, _ = cart_summary()
-
-        if not lines:
-            return "🛒 உங்கள் Shopping Cart காலியாக உள்ளது.", []
-
-        details = [
-            f"• {line['product']['Product_Name']} × "
-            f"{line['quantity']} = {money(line['subtotal'])}"
-            for line in lines
-        ]
+    # Help
+    if is_any(
+        normalized,
+        ["help", "what can you do", "features", "உதவி"]
+    ):
 
         return (
-            "🛒 **Your Shopping Cart**\n\n"
-            + "\n".join(details)
-            + f"\n\n**Total Amount: {money(total)}**",
-            [line["product"] for line in lines],
+            "🤖 **REPLYZO AI ASSISTANT HELP**\n\n"
+            "You can ask me:\n\n"
+            "1. Show all products\n"
+            "2. Product price\n"
+            "3. Product stock\n"
+            "4. Available offers\n"
+            "5. Product details\n"
+            "6. Add products to cart\n"
+            "7. View shopping cart\n"
+            "8. Checkout\n"
+            "9. Available categories\n\n"
+            "Example: What is the price of Rice?"
         )
 
     # Clear cart
-
-    if is_any(q, [
-        "clear cart", "empty cart", "remove all cart",
-        "cart clear", "கார்ட் காலி",
-    ]):
+    if is_any(
+        normalized,
+        ["clear cart", "empty cart", "remove all"]
+    ):
 
         st.session_state.cart = {}
 
-        return "உங்கள் Shopping Cart clear செய்யப்பட்டது.", []
+        return "Your shopping cart has been cleared."
+
+    # View cart
+    if is_any(
+        normalized,
+        ["show cart", "view cart", "my cart", "cart details"]
+    ):
+
+        return show_cart_text()
 
     # Checkout
-
-    if is_any(q, [
-        "checkout", "place order", "buy now", "order now",
-        "order place", "checkout pannunga", "order confirm",
-        "ஆர்டர் செய்ய",
-    ]):
+    if is_any(
+        normalized,
+        ["checkout", "place order", "buy now", "order products"]
+    ):
 
         return start_chat_checkout()
 
-    # Product detection
+    # Show all products
+    if is_any(
+        normalized,
+        [
+            "all products",
+            "show products",
+            "list products",
+            "available products",
+            "product list"
+        ]
+    ):
 
-    product_name = find_product(question)
-
-    # Add to cart
-
-    if product_name and is_add_to_cart_intent(question):
-
-        product = product_record(product_name)
-
-        if not product:
-            return "Product not found.", []
-
-        quantity = extract_quantity(question)
-
-        success, message = add_to_cart(product, quantity)
-
-        return message, [product]
-
-    # Product search
-
-    if product_name:
-
-        product = product_record(product_name)
-
-        if product:
-
-            return (
-                f"🛍️ **{product['Product_Name']}**\n\n"
-                f"Category: {product['Category']}\n"
-                f"Price: {money(product['Price'])}\n"
-                f"Stock: {product['Stock']}\n"
-                f"Offer: {product['Offer']}\n\n"
-                f"Description: {product['Description']}\n\n"
-                "Add to cart செய்ய: "
-                f"{product['Product_Name']} add pannunga.",
-                [product],
-            )
-
-    # All products
-
-    if is_any(q, [
-        "all products", "show products", "product list",
-        "எல்லா பொருட்கள்",
-    ]):
-
-        return "இதோ எங்களுடைய Products!", df.to_dict("records")
-
-    # Price
-
-    if is_any(q, ["price", "cost", "விலை", "rate"]):
-
-        if product_name:
-
-            product = product_record(product_name)
-
-            if product:
-                return (
-                    f"{product_name} price: {money(product['Price'])}",
-                    [product],
-                )
-
-    # Stock
-
-    if is_any(q, [
-        "stock", "available", "availability", "இருப்பு",
-    ]):
-
-        if product_name:
-
-            product = product_record(product_name)
-
-            if product:
-                return (
-                    f"{product_name} stock: {product['Stock']} units.",
-                    [product],
-                )
+        return show_all_products_text()
 
     # Offers
+    if is_any(
+        normalized,
+        [
+            "offers",
+            "discount",
+            "offer products",
+            "special offer",
+            "sale"
+        ]
+    ):
 
-    if is_any(q, ["offer", "offers", "discount", "sale", "சலுகை"]):
+        return show_offers_text()
 
-        offers = get_offers()
+    # Categories
+    if is_any(
+        normalized,
+        [
+            "categories",
+            "category list",
+            "product categories"
+        ]
+    ):
 
-        if offers.empty:
-            return "தற்போது Offers இல்லை.", []
+        return show_categories_text()
 
-        return (
-            "🎉 இதோ எங்களுடைய Special Offers!",
-            offers.to_dict("records"),
-        )
+    # Product search
+    product = find_product(question)
 
-    # Category
+    if product is not None:
 
-    if is_any(q, ["category", "categories", "வகைகள்"]):
+        product_name = str(product["Product_Name"])
 
-        categories = df["Category"].unique().tolist()
+        # Price intent
+        if is_any(
+            normalized,
+            [
+                "price",
+                "cost",
+                "rate",
+                "how much",
+                "vilai",
+                "விலை"
+            ]
+        ):
 
-        return (
-            "Available Categories:\n\n"
-            + "\n".join(f"• {category}" for category in categories),
-            [],
-        )
+            return (
+                f"💰 **{product_name} Price**\n\n"
+                f"Regular Price: {money(product['Price'])}\n\n"
+                f"Current Price: {money(get_discounted_price(product))}\n\n"
+                f"Offer: {product['Offer']}"
+            )
 
-    # Budget recommendations
+        # Stock intent
+        if is_any(
+            normalized,
+            [
+                "stock",
+                "available",
+                "availability",
+                "quantity available",
+                "iruka",
+                "இருக்கா"
+            ]
+        ):
 
+            stock = int(product["Stock"])
+
+            if stock <= 0:
+                status = "Out of stock"
+            elif stock <= 5:
+                status = "Low stock"
+            else:
+                status = "Available"
+
+            return (
+                f"📦 **{product_name} Stock Details**\n\n"
+                f"Available Quantity: {stock}\n\n"
+                f"Status: {status}"
+            )
+
+        # Add to cart
+        if is_add_to_cart_intent(normalized):
+
+            quantity = extract_quantity(question)
+
+            success, message = add_to_cart(product, quantity)
+
+            if success:
+                return (
+                    f"✅ {message}\n\n"
+                    f"Current Cart Total: {money(get_cart_total())}"
+                )
+
+            return message
+
+        # Generic product details
+        return product_details_response(product)
+
+    # Low stock
+    if is_any(
+        normalized,
+        ["low stock", "running out", "less stock"]
+    ):
+
+        low_stock = df[df["Stock"] <= 5]
+
+        if low_stock.empty:
+            return "There are no low-stock products currently."
+
+        lines = ["⚠️ **Low Stock Products**\n"]
+
+        for _, item in low_stock.iterrows():
+
+            lines.append(
+                f"- {item['Product_Name']}: {item['Stock']} items"
+            )
+
+        return "\n".join(lines)
+
+    # Total products
+    if is_any(
+        normalized,
+        ["total products", "number of products", "product count"]
+    ):
+
+        return f"Total available products: **{len(df)}**"
+
+    # Total stock
+    if is_any(
+        normalized,
+        ["total stock", "stock count"]
+    ):
+
+        total_stock = int(df["Stock"].sum())
+
+        return f"Total available stock quantity: **{total_stock}**"
+
+    # Budget recommendation
     budget_match = re.search(
-        r"(?:under|below|within|budget|₹|rs\.?)\s*(\d+)",
-        q,
+        r"(?:under|below|within|budget|less than)\s*₹?\s*(\d+)",
+        normalized
     )
 
     if budget_match:
 
         budget = float(budget_match.group(1))
 
-        available = df[df["Stock"] > 0].sort_values("Price")
+        affordable = df[
+            df["Price"] <= budget
+        ].copy()
 
-        selected = []
-        remaining = budget
+        if affordable.empty:
+            return f"No products found under {money(budget)}."
 
-        for _, row in available.iterrows():
+        lines = [
+            f"🛍️ **Products under {money(budget)}**\n"
+        ]
 
-            price = float(row["Price"])
+        for _, item in affordable.iterrows():
 
-            if price <= remaining:
-                selected.append(row.to_dict())
-                remaining -= price
-
-            if len(selected) >= 5:
-                break
-
-        total = budget - remaining
-
-        if not selected:
-            return (
-                f"₹{budget:.0f} Budget-க்குள் பொருட்கள் கிடைக்கவில்லை.",
-                [],
+            lines.append(
+                f"- {item['Product_Name']}: "
+                f"{money(get_discounted_price(item))}"
             )
 
-        return (
-            f"🛍️ Your Budget: {money(budget)}\n"
-            f"Suggested Products Total: {money(total)}\n"
-            f"Remaining Budget: {money(remaining)}\n\n"
-            "இவை suggestions மட்டுமே. Cart-ல் தானாக சேர்க்கப்படவில்லை.",
-            selected,
-        )
+        return "\n".join(lines)
 
-    # Similar products
+    # AI fallback
+    ai_response = ask_ai(question)
 
-    if is_any(q, [
-        "similar", "alternative", "related products",
-        "வேறு பொருட்கள்",
-    ]):
+    if ai_response:
+        return ai_response
 
-        return (
-            "உங்களுக்கு ஏற்ற மற்ற பொருட்கள்:",
-            df[df["Stock"] > 0].head(6).to_dict("records"),
-        )
+    # Training engine fallback
+    if TRAINING_AVAILABLE:
 
-    # Help
+        try:
 
-    if is_any(q, ["help", "உதவி", "what can you do"]):
+            training_response = answer_training_question(question)
 
-        return (
-            "🤖 REPLYZO Shopping Assistant:\n\n"
-            "1. Product Price\n"
-            "2. Stock Availability\n"
-            "3. Special Offers\n"
-            "4. Product Recommendations\n"
-            "5. Budget Shopping\n"
-            "6. Product Categories\n"
-            "7. Add Products to Cart\n"
-            "8. View Cart\n"
-            "9. Checkout\n\n"
-            "உதாரணம்:\n"
-            "• Rice price enna?\n"
-            "• 2 Rice add pannunga\n"
-            "• En cart la enna irukku?\n"
-            "• Enna offers irukku?\n"
-            "• Place order",
-            [],
-        )
+            if training_response:
+                return str(training_response)
 
-    # Gemini fallback
-
-    ai_answer = ask_gemini(question)
-
-    if ai_answer:
-        return ai_answer, []
+        except Exception:
+            pass
 
     return (
-        "😊 உங்கள் கேள்வியைப் புரிந்துகொள்ள முயற்சிக்கிறேன்.\n\n"
-        "Product Name, Price, Stock, Offers அல்லது Shopping பற்றி கேட்கலாம்.\n\n"
-        "உதாரணம்:\n"
-        "• Rice 5kg price enna?\n"
-        "• 2 Rice 5kg add pannunga\n"
-        "• En cart la enna irukku?\n"
-        "• Show all products\n"
-        "• Place order",
-        [],
+        "I'm not sure about that question yet. 🤖\n\n"
+        "You can ask me about product prices, stock, offers, "
+        "product details, cart or checkout.\n\n"
+        "Example: What is the price of Rice?"
     )
 
 
 # =========================================================
-# SIDEBAR MENU
+# SIDEBAR NAVIGATION
 # =========================================================
 
-st.sidebar.title("🛒 REPLYZO MENU")
+st.sidebar.markdown(
+    """
+    <div style="text-align:center;padding:10px;">
+        <h2 style="color:#243b80;">REPLYZO</h2>
+        <p style="color:gray;">AI ASSISTANT</p>
+    </div>
+    """,
+    unsafe_allow_html=True
+)
+
+st.sidebar.divider()
 
 page = st.sidebar.radio(
-    "Navigate",
+    "Navigation",
     [
         "Dashboard",
         "Products",
         "Offers",
         "AI Chatbot",
         "Shopping Cart",
-        "Admin Orders",
-    ],
+        "Admin Orders"
+    ]
 )
-
-cart_count = sum(
-    int(quantity)
-    for quantity in st.session_state.cart.values()
-)
-
-st.sidebar.metric("Cart Items", cart_count)
 
 st.sidebar.divider()
 
+st.sidebar.metric(
+    "Cart Items",
+    get_cart_count()
+)
+
 st.sidebar.caption(
-    "REPLYZO – Smart Technology. Smarter Decisions."
+    "Smart Technology. Smarter Decisions."
 )
 
 
 # =========================================================
-# DASHBOARD
+# DASHBOARD PAGE
 # =========================================================
 
 if page == "Dashboard":
 
-    st.header("📊 Supermarket Dashboard")
+    st.markdown(
+        '<div class="main-title">🛒 REPLYZO AI Dashboard</div>',
+        unsafe_allow_html=True
+    )
 
-    c1, c2, c3 = st.columns(3)
-
-    c1.metric("Total Products", get_total_products())
-    c2.metric("Total Stock", get_total_stock())
-    c3.metric("Active Offers", len(get_offers()))
+    st.markdown(
+        '<div class="sub-title">Supermarket Management and AI Assistant</div>',
+        unsafe_allow_html=True
+    )
 
     st.divider()
 
-    st.subheader("📦 Product Stock Overview")
+    total_products = len(df)
 
-    st.bar_chart(
-        df.set_index("Product_Name")["Stock"]
+    total_stock = int(df["Stock"].sum())
+
+    total_categories = df["Category"].nunique()
+
+    total_orders = len(load_saved_orders())
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    col1.metric(
+        "Total Products",
+        total_products
     )
 
-    st.subheader("💰 Product Price Overview")
-
-    st.bar_chart(
-        df.set_index("Product_Name")["Price"]
+    col2.metric(
+        "Total Stock",
+        total_stock
     )
+
+    col3.metric(
+        "Categories",
+        total_categories
+    )
+
+    col4.metric(
+        "Total Orders",
+        total_orders
+    )
+
+    st.divider()
+
+    left, right = st.columns(2)
+
+    with left:
+
+        st.subheader("📊 Products by Category")
+
+        category_data = (
+            df.groupby("Category")["Product_ID"]
+            .count()
+            .reset_index()
+        )
+
+        category_data.columns = [
+            "Category",
+            "Products"
+        ]
+
+        st.bar_chart(
+            category_data.set_index("Category")
+        )
+
+    with right:
+
+        st.subheader("📦 Stock by Product")
+
+        stock_data = df[
+            ["Product_Name", "Stock"]
+        ].set_index("Product_Name")
+
+        st.bar_chart(stock_data)
+
+    st.divider()
+
+    st.subheader("⚠️ Low Stock Products")
+
+    low_stock = df[df["Stock"] <= 5]
+
+    if low_stock.empty:
+        st.success("All products have sufficient stock.")
+    else:
+        st.dataframe(
+            low_stock[
+                [
+                    "Product_ID",
+                    "Product_Name",
+                    "Stock"
+                ]
+            ],
+            use_container_width=True,
+            hide_index=True
+        )
 
 
 # =========================================================
-# PRODUCTS
+# PRODUCTS PAGE
 # =========================================================
 
 elif page == "Products":
 
-    st.header("🛍️ All Supermarket Products")
+    st.title("🛍️ Products")
 
-    search = st.text_input("🔍 Search Product")
-
-    result = (
-        search_product(search)
-        if search.strip()
-        else df
+    search = st.text_input(
+        "Search Products",
+        placeholder="Enter product name..."
     )
 
-    if result.empty:
-        st.warning("No products found.")
-    else:
-        show_product_cards(
-            result.to_dict("records"),
-            "products",
-        )
+    categories = [
+        "All Categories"
+    ] + sorted(
+        df["Category"].dropna().unique().tolist()
+    )
+
+    selected_category = st.selectbox(
+        "Select Category",
+        categories
+    )
+
+    filtered = df.copy()
+
+    if search:
+
+        filtered = filtered[
+            filtered["Product_Name"]
+            .str.contains(
+                search,
+                case=False,
+                na=False
+            )
+        ]
+
+    if selected_category != "All Categories":
+
+        filtered = filtered[
+            filtered["Category"] == selected_category
+        ]
+
+    st.write(
+        f"Found {len(filtered)} products."
+    )
+
+    display_product_grid(
+        filtered,
+        key_prefix="products_page",
+        columns=3
+    )
 
 
 # =========================================================
-# OFFERS
+# OFFERS PAGE
 # =========================================================
 
 elif page == "Offers":
 
-    st.header("🎉 Special Offers")
+    st.title("🎉 Special Offers")
 
-    offers = get_offers()
+    offers = df[
+        df["Offer"].apply(
+            lambda value: get_offer_percentage(value) > 0
+        )
+    ]
 
     if offers.empty:
-        st.info("No active offers.")
+
+        st.info("No active offers available.")
+
     else:
 
-        st.caption(
-            "Offer price is calculated only when "
-            "the Offer field contains a percentage."
-        )
-
-        show_product_cards(
-            offers.to_dict("records"),
-            "offers",
+        display_product_grid(
+            offers,
+            key_prefix="offers_page",
+            columns=3
         )
 
 
 # =========================================================
-# AI CHATBOT
+# AI CHATBOT PAGE
 # =========================================================
 
 elif page == "AI Chatbot":
 
-    st.header("🤖 REPLYZO Shopping Assistant")
-
-    st.write(
-        "வணக்கம்! Ask me in Tamil, English or Tanglish."
-    )
+    st.title("🤖 REPLYZO AI Assistant")
 
     st.caption(
-        "Ask about products, price, stock, offers, cart and checkout."
+        "Ask about products, price, stock, offers and shopping."
     )
 
-    if st.button("🗑️ Clear Chat"):
+    st.info(
+        "Example: Show all products | What is the price of Rice? "
+        "| Add 2 Rice to cart | Show my cart"
+    )
+
+    if st.button(
+        "Clear Chat",
+        key="clear_chat"
+    ):
 
         st.session_state.messages = []
-        st.session_state.pending_chat_order = None
+
+        st.session_state.pending_chat_order = {}
 
         st.rerun()
 
-    for index, message in enumerate(
-        st.session_state.messages
-    ):
+    # Chat history
+    for message in st.session_state.messages:
 
         with st.chat_message(message["role"]):
 
-            st.write(message["content"])
+            st.markdown(message["content"])
 
-            if message.get("products"):
-
-                show_product_cards(
-                    message["products"],
-                    f"chat_{index}",
-                )
-
-    question = st.chat_input(
-        "Ask your shopping question..."
+    prompt = st.chat_input(
+        "Ask REPLYZO anything..."
     )
 
-    if question:
+    if prompt:
 
         st.session_state.messages.append({
             "role": "user",
-            "content": question,
+            "content": prompt
         })
 
-        answer, products = chatbot_response(question)
+        with st.chat_message("user"):
+            st.markdown(prompt)
+
+        with st.chat_message("assistant"):
+
+            with st.spinner("REPLYZO is thinking..."):
+
+                response = chatbot_response(prompt)
+
+            st.markdown(response)
 
         st.session_state.messages.append({
             "role": "assistant",
-            "content": answer,
-            "products": products,
+            "content": response
         })
-
-        st.rerun()
 
 
 # =========================================================
-# SHOPPING CART + CHECKOUT
+# SHOPPING CART PAGE
 # =========================================================
 
 elif page == "Shopping Cart":
 
-    st.header("🛒 Your Shopping Cart")
+    st.title("🛒 Shopping Cart")
 
-    if st.session_state.last_order:
+    items = get_cart_items()
 
-        order = st.session_state.last_order
-
-        st.success("🎉 Order placed successfully!")
-
-        st.subheader("📦 Order Confirmation")
-
-        st.write(f"**Order ID:** {order['order_id']}")
-        st.write(f"**Customer Name:** {order['customer_name']}")
-        st.write(f"**Mobile Number:** {order['mobile']}")
-        st.write(f"**Delivery Address:** {order['address']}")
-        st.write(f"**Order Total:** {money(order['total'])}")
-
-        st.write(
-            f"**Payment Method:** "
-            f"{order.get('payment_method', 'Not recorded')}"
-        )
-
-        st.write(
-            f"**Payment Status:** "
-            f"{order.get('payment_status', 'Not paid - demo')}"
-        )
-
-        st.caption(
-            "Demo order only. No online payment or real delivery has been arranged."
-        )
-
-        if st.button(
-            "Dismiss Confirmation",
-            key="dismiss_order_confirmation",
-        ):
-
-            st.session_state.last_order = None
-            st.rerun()
-
-        st.divider()
-
-    cart_lines, total, _ = cart_summary()
-
-    if not cart_lines:
+    if not items:
 
         st.info("Your shopping cart is empty.")
 
+        st.write("Go to Products and add items to your cart.")
+
     else:
 
-        for line in cart_lines:
+        for item in items:
 
-            product = line["product"]
-            pid = str(product["Product_ID"])
-            quantity = int(line["quantity"])
+            product_id = item["Product_ID"]
 
-            c1, c2, c3, c4, c5 = st.columns(
-                [3, 1, 1, 1, 1]
+            col1, col2, col3, col4 = st.columns(
+                [3, 1, 2, 1]
             )
 
-            image_path = get_image_path(
-                product["Product_Name"],
-                pid,
-            )
+            with col1:
+                st.write(
+                    f"**{item['Product_Name']}**"
+                )
 
-            if image_path:
-                c1.image(image_path, width=70)
+            with col2:
 
-            c1.write(product["Product_Name"])
-            c2.write(f"Qty: {quantity}")
-            c3.write(money(line["subtotal"]))
+                st.write(
+                    f"Qty: {item['Quantity']}"
+                )
 
-            if c4.button("−", key=f"decrease_{pid}"):
+            with col3:
 
-                if quantity <= 1:
-                    st.session_state.cart.pop(pid, None)
-                else:
-                    st.session_state.cart[pid] = quantity - 1
+                st.write(
+                    money(item["Total"])
+                )
 
-                st.rerun()
+            with col4:
 
-            if c5.button("Remove", key=f"remove_{pid}"):
+                if st.button(
+                    "Remove",
+                    key=f"remove_{product_id}"
+                ):
 
-                st.session_state.cart.pop(pid, None)
-                st.rerun()
+                    remove_from_cart(product_id)
+
+                    st.rerun()
 
         st.divider()
 
-        st.subheader(f"Total Amount: {money(total)}")
+        st.subheader(
+            f"Total: {money(get_cart_total())}"
+        )
 
-        if st.button("Clear Cart"):
+        if st.button(
+            "Clear Cart",
+            key="clear_cart_page"
+        ):
 
             st.session_state.cart = {}
+
             st.rerun()
 
         st.divider()
 
-        st.subheader("🧾 Checkout")
+        st.subheader("📦 Checkout")
 
-        with st.form(
-            "checkout_form",
-            clear_on_submit=False,
-        ):
+        with st.form("checkout_form"):
 
             customer_name = st.text_input(
-                "Customer Name",
-                placeholder="Enter your name",
+                "Customer Name"
             )
 
             mobile = st.text_input(
-                "Mobile Number",
-                placeholder="10-digit mobile number",
-                max_chars=10,
+                "Mobile Number"
             )
 
             address = st.text_area(
-                "Delivery Address",
-                placeholder="Enter your full address",
+                "Delivery Address"
             )
 
             payment_method = st.selectbox(
                 "Payment Method",
                 [
                     "Cash on Delivery",
-                    "UPI Demo",
-                    "Card Demo",
-                ],
+                    "UPI - Demo"
+                ]
             )
 
-            place_order = st.form_submit_button(
-                "✅ Place Order",
-                use_container_width=True,
+            submitted = st.form_submit_button(
+                "Confirm Order",
+                use_container_width=True
             )
 
-        if place_order:
+            if submitted:
 
-            clean_name = customer_name.strip()
-            clean_mobile = mobile.strip()
-            clean_address = address.strip()
-
-            if not clean_name:
-
-                st.error("Please enter your name.")
-
-            elif not re.fullmatch(
-                r"[6-9]\d{9}",
-                clean_mobile,
-            ):
-
-                st.error(
-                    "Enter a valid 10-digit Indian mobile number."
+                mobile_digits = re.sub(
+                    r"\D",
+                    "",
+                    mobile
                 )
 
-            elif not clean_address:
+                if len(customer_name.strip()) < 2:
 
-                st.error("Please enter your delivery address.")
+                    st.error(
+                        "Please enter a valid customer name."
+                    )
 
-            elif total <= 0:
+                elif len(mobile_digits) != 10:
 
-                st.error("Your cart is empty.")
+                    st.error(
+                        "Please enter a valid 10-digit mobile number."
+                    )
 
-            else:
+                elif len(address.strip()) < 5:
 
-                stock_problem = None
-
-                for line in cart_lines:
-
-                    if line["quantity"] > int(
-                        line["product"]["Stock"]
-                    ):
-
-                        stock_problem = (
-                            f"Only {line['product']['Stock']} units of "
-                            f"{line['product']['Product_Name']} are available."
-                        )
-
-                        break
-
-                if stock_problem:
-
-                    st.error(stock_problem)
+                    st.error(
+                        "Please enter a valid delivery address."
+                    )
 
                 else:
 
-                    order_id = (
-                        "RZ" + uuid.uuid4().hex[:8].upper()
+                    order = create_order(
+                        customer_name.strip(),
+                        mobile_digits,
+                        address.strip(),
+                        payment_method
                     )
 
-                    order_details = {
-                        "order_id": order_id,
-                        "order_date": datetime.now().strftime(
-                            "%Y-%m-%d %H:%M:%S"
-                        ),
-                        "customer_name": clean_name,
-                        "mobile": clean_mobile,
-                        "address": clean_address,
-                        "total": total,
-                        "items": dict(st.session_state.cart),
-                        "status": "Pending",
-                        "payment_method": payment_method,
-                        "payment_status": "Not paid - demo",
-                    }
-
-                    try:
-
-                        save_order(order_details)
-
-                        st.session_state.orders.append(
-                            order_details
-                        )
-
-                        st.session_state.last_order = order_details
-                        st.session_state.cart = {}
+                    if order:
 
                         st.success(
-                            f"Order {order_id} saved successfully!"
+                            "Order placed successfully!"
                         )
 
-                        st.rerun()
+                        st.write(
+                            f"Order ID: **{order['Order_ID']}**"
+                        )
 
-                    except Exception as error:
+                        st.write(
+                            f"Total Amount: **{money(order['Total_Amount'])}**"
+                        )
 
-                        st.error(f"Order save failed: {error}")
+                        st.info(
+                            "Demo only: no real payment has been collected."
+                        )
 
-    st.caption(
-        "Demo checkout only. This does not process real payments "
-        "or create a real delivery booking."
-    )
+                    else:
+
+                        st.error(
+                            "Unable to place order."
+                        )
 
 
 # =========================================================
-# ADMIN ORDER MANAGEMENT
+# ADMIN ORDERS PAGE
 # =========================================================
 
 elif page == "Admin Orders":
 
-    st.header("📋 Admin Order Management")
+    st.title("📋 Admin Order Management")
 
-    st.caption(
-        "View customer orders, search by Order ID and update order status."
-    )
+    orders = load_saved_orders()
 
-    if st.button("🔄 Refresh Orders"):
-        st.rerun()
+    if orders.empty:
 
-    orders_df = load_saved_orders()
-
-    if orders_df.empty:
-
-        st.info(
-            "No orders have been placed yet. "
-            "Orders will appear here after checkout."
-        )
+        st.info("No orders have been placed yet.")
 
     else:
 
-        orders_df["total"] = pd.to_numeric(
-            orders_df["total"],
-            errors="coerce",
-        ).fillna(0)
+        col1, col2 = st.columns(2)
 
-        total_orders = len(orders_df)
-        total_sales = float(orders_df["total"].sum())
+        with col1:
 
-        pending_orders = int(
-            (orders_df["status"] == "Pending").sum()
-        )
-
-        delivered_orders = int(
-            (orders_df["status"] == "Delivered").sum()
-        )
-
-        metric1, metric2, metric3, metric4 = st.columns(4)
-
-        metric1.metric("Total Orders", total_orders)
-        metric2.metric("Total Sales", money(total_sales))
-        metric3.metric("Pending Orders", pending_orders)
-        metric4.metric("Delivered Orders", delivered_orders)
-
-        st.divider()
-
-        search_order = st.text_input(
-            "🔍 Search by Order ID or Customer Name",
-            placeholder="Enter Order ID or customer name",
-        )
-
-        filtered_orders = orders_df.copy()
-
-        if search_order.strip():
-
-            term = search_order.strip().lower()
-
-            filtered_orders = filtered_orders[
-                filtered_orders["order_id"]
-                .astype(str)
-                .str.lower()
-                .str.contains(term, na=False)
-                |
-                filtered_orders["customer_name"]
-                .astype(str)
-                .str.lower()
-                .str.contains(term, na=False)
-            ]
-
-        status_filter = st.selectbox(
-            "Filter by Order Status",
-            [
-                "All",
-                "Pending",
-                "Confirmed",
-                "Delivered",
-                "Cancelled",
-            ],
-        )
-
-        if status_filter != "All":
-
-            filtered_orders = filtered_orders[
-                filtered_orders["status"].astype(str)
-                == status_filter
-            ]
-
-        st.subheader(f"🧾 Orders ({len(filtered_orders)})")
-
-        if filtered_orders.empty:
-
-            st.warning("No matching orders found.")
-
-        else:
-
-            display_orders = filtered_orders.sort_values(
-                "order_date",
-                ascending=False,
-            ).copy()
-
-            display_orders["total"] = (
-                display_orders["total"].apply(money)
+            st.metric(
+                "Total Orders",
+                len(orders)
             )
 
-            display_orders["items"] = (
-                display_orders["items"].apply(
-                    format_order_items
-                )
-            )
+        with col2:
 
-            display_orders = display_orders.rename(
-                columns={
-                    "order_id": "Order ID",
-                    "order_date": "Order Date",
-                    "customer_name": "Customer",
-                    "mobile": "Mobile",
-                    "address": "Address",
-                    "total": "Total Amount",
-                    "items": "Products",
-                    "status": "Status",
-                    "payment_method": "Payment Method",
-                    "payment_status": "Payment Status",
-                }
-            )
+            total_revenue = pd.to_numeric(
+                orders["Total_Amount"],
+                errors="coerce"
+            ).fillna(0).sum()
 
-            st.dataframe(
-                display_orders[
-                    [
-                        "Order ID",
-                        "Order Date",
-                        "Customer",
-                        "Mobile",
-                        "Address",
-                        "Products",
-                        "Total Amount",
-                        "Payment Method",
-                        "Payment Status",
-                        "Status",
-                    ]
-                ],
-                use_container_width=True,
-                hide_index=True,
+            st.metric(
+                "Order Value",
+                money(total_revenue)
             )
 
         st.divider()
 
-        st.subheader("✏️ Update Order Status")
-
-        order_ids = orders_df["order_id"].astype(str).tolist()
-
-        selected_order_id = st.selectbox(
-            "Select Order ID",
-            order_ids,
-        )
-
-        selected_row = orders_df[
-            orders_df["order_id"].astype(str)
-            == selected_order_id
-        ].iloc[0]
-
-        current_status = str(selected_row["status"])
-
-        status_options = [
-            "Pending",
+        statuses = [
+            "All",
             "Confirmed",
+            "Pending",
             "Shipped",
             "Delivered",
-            "Cancelled",
+            "Cancelled"
         ]
 
         selected_status = st.selectbox(
-            "New Order Status",
-            status_options,
-            index=(
-                status_options.index(current_status)
-                if current_status in status_options
-                else 0
-            ),
+            "Filter by Order Status",
+            statuses
         )
 
-        with st.expander("View Selected Order Details"):
+        filtered_orders = orders.copy()
 
-            st.write(f"**Order ID:** {selected_row['order_id']}")
-            st.write(f"**Order Date:** {selected_row['order_date']}")
-            st.write(f"**Customer Name:** {selected_row['customer_name']}")
-            st.write(f"**Mobile:** {selected_row['mobile']}")
-            st.write(f"**Address:** {selected_row['address']}")
+        if selected_status != "All":
 
-            st.write(
-                f"**Products:** "
-                f"{format_order_items(selected_row['items'])}"
-            )
+            filtered_orders = filtered_orders[
+                filtered_orders["Order_Status"]
+                == selected_status
+            ]
 
-            st.write(f"**Total:** {money(selected_row['total'])}")
+        st.subheader("Order List")
 
-            st.write(
-                f"**Payment Method:** {selected_row['payment_method']}"
-            )
+        display_columns = [
+            "Order_ID",
+            "Customer_Name",
+            "Mobile",
+            "Total_Amount",
+            "Order_Status",
+            "Order_Date"
+        ]
 
-            st.write(
-                f"**Payment Status:** {selected_row['payment_status']}"
-            )
+        st.dataframe(
+            filtered_orders[display_columns],
+            use_container_width=True,
+            hide_index=True
+        )
 
-            st.write(f"**Current Status:** {current_status}")
+        st.divider()
+
+        st.subheader("Update Order Status")
+
+        order_ids = orders["Order_ID"].astype(str).tolist()
+
+        selected_order_id = st.selectbox(
+            "Select Order ID",
+            order_ids
+        )
+
+        new_status = st.selectbox(
+            "New Status",
+            [
+                "Confirmed",
+                "Shipped",
+                "Delivered",
+                "Cancelled"
+            ]
+        )
 
         if st.button(
-            "💾 Save Order Status",
-            use_container_width=True,
+            "Update Status",
+            use_container_width=True
         ):
 
-            if update_saved_order_status(
+            success = update_order_status(
                 selected_order_id,
-                selected_status,
-            ):
+                new_status
+            )
+
+            if success:
 
                 st.success(
-                    f"Order {selected_order_id} updated to {selected_status}."
+                    f"Order {selected_order_id} updated to {new_status}."
                 )
 
                 st.rerun()
 
             else:
 
-                st.error("Could not update this order.")
+                st.error("Unable to update order.")
 
-        st.caption(
-            "Orders are stored in data/orders.csv. "
-            "This demo does not process real payments."
-        )
+        st.divider()
+
+        st.subheader("Order Details")
+
+        selected_order = orders[
+            orders["Order_ID"].astype(str)
+            == str(selected_order_id)
+        ]
+
+        if not selected_order.empty:
+
+            order = selected_order.iloc[0]
+
+            st.write(
+                f"**Customer:** {order['Customer_Name']}"
+            )
+
+            st.write(
+                f"**Mobile:** {order['Mobile']}"
+            )
+
+            st.write(
+                f"**Address:** {order['Address']}"
+            )
+
+            st.write(
+                f"**Payment:** {order['Payment_Method']}"
+            )
+
+            st.write(
+                f"**Payment Status:** {order['Payment_Status']}"
+            )
+
+            st.write(
+                f"**Total:** {money(order['Total_Amount'])}"
+            )
+
+            try:
+
+                order_items = json.loads(order["Items"])
+
+                st.write("**Products:**")
+
+                st.dataframe(
+                    pd.DataFrame(order_items),
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+            except Exception:
+
+                st.caption(
+                    "Order item details could not be displayed."
+                )
 
 
 # =========================================================
@@ -2060,7 +1977,13 @@ elif page == "Admin Orders":
 
 st.divider()
 
-st.caption(
-    "© 2026 REPLYZO AI ASSISTANT | "
-    "Smart Technology. Smarter Decisions."
+st.markdown(
+    """
+    <div class="footer">
+        <strong>REPLYZO AI ASSISTANT</strong><br>
+        Smart Technology. Smarter Decisions.<br>
+        Supermarket AI Demo Project
+    </div>
+    """,
+    unsafe_allow_html=True
 )
