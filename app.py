@@ -1101,10 +1101,10 @@ def ask_ai(question):
             return str(response)
 
     except Exception as error:
-
-        return f"AI response error: {error}"
-
+    print("AI response failed:", type(error).__name__)
     return None
+
+    
 
 
 # =========================================================
