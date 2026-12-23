@@ -1,7 +1,12 @@
 
 import os
+import time
 import streamlit as st
 from google import genai
+
+
+MODEL_NAME = "gemini-3.5-flash-lite"
+MAX_RETRIES = 3
 
 
 def get_api_key():
@@ -20,9 +25,38 @@ def get_api_key():
             return str(api_key).strip()
 
     except Exception as error:
-        print("Secrets Error:", repr(error))
+        print("Secrets configuration issue:", type(error).__name__)
 
     return os.getenv("GEMINI_API_KEY", "").strip()
+
+
+def is_temporary_error(error):
+    """Check whether the error may be temporary."""
+
+    status_code = getattr(error, "code", None)
+
+    if status_code in [429, 500, 502, 503, 504]:
+        return True
+
+    error_text = str(error).lower()
+
+    temporary_keywords = [
+        "503",
+        "unavailable",
+        "high demand",
+        "overloaded",
+        "429",
+        "rate limit",
+        "resource exhausted",
+        "500",
+        "502",
+        "504",
+        "timeout",
+        "temporarily",
+        "connection reset"
+    ]
+
+    return any(word in error_text for word in temporary_keywords)
 
 
 def generate_ai_response(
@@ -30,32 +64,32 @@ def generate_ai_response(
     products_context="",
     conversation_history=None
 ):
-    """Generate Tamil, English and Tanglish responses."""
+    """
+    Generate Tamil, English and Tanglish responses.
+    Retry temporary Gemini errors.
+    Return None when Gemini is unavailable,
+    allowing the app's fallback engine to work.
+    """
 
     api_key = get_api_key()
 
     if not api_key:
-        return (
-            "API KEY NOT FOUND. "
-            "Please check Streamlit Secrets."
-        )
+        print("Gemini API key not found.")
+        return None
 
     if conversation_history is None:
         conversation_history = []
 
-    try:
-        client = genai.Client(api_key=api_key)
+    history_text = ""
 
-        history_text = ""
+    for message in conversation_history[-8:]:
+        role = message.get("role", "user")
+        content = message.get("content", "")
 
-        for message in conversation_history:
-            role = message.get("role", "user")
-            content = message.get("content", "")
+        if content:
+            history_text += f"\n{role}: {content}"
 
-            if content:
-                history_text += f"\n{role}: {content}"
-
-        prompt = f"""
+    prompt = f"""
 You are REPLYZO AI ASSISTANT.
 
 You are a friendly supermarket customer assistant.
@@ -70,9 +104,10 @@ RULES:
 - Be polite and helpful.
 - Give beginner-friendly answers.
 - Never invent product prices or stock.
-- Use the available product data.
+- Use only the available product data for product details.
 - Never claim an order is placed without confirmation.
 - Do not reveal confidential information.
+- Keep answers clear and useful.
 
 PRODUCT DATA:
 {products_context}
@@ -86,37 +121,59 @@ CUSTOMER QUESTION:
 Give a helpful answer.
 """
 
-        print("Gemini request started...")
-
-        response = client.models.generate_content(
-           model="gemini-3.5-flash-lite",
-            contents=prompt
-        )
-
-        answer = response.text
-
-        if answer and answer.strip():
-            print("Gemini response successful.")
-            return answer.strip()
-
-        return "Gemini returned an empty response. Please try again."
+    try:
+        client = genai.Client(api_key=api_key)
 
     except Exception as error:
+        print("Gemini client initialization failed:", type(error).__name__)
+        return None
 
-        error_type = type(error).__name__
-        error_details = str(error)
+    for attempt in range(1, MAX_RETRIES + 1):
 
-        # Hide API key if it appears in error details.
-        error_details = error_details.replace(
-            api_key, "[HIDDEN]"
-        )
+        try:
+            print(
+                f"Gemini request started. "
+                f"Attempt {attempt}/{MAX_RETRIES}"
+            )
 
-        print("GEMINI API ERROR:", error_type)
-        print("ERROR DETAILS:", error_details)
+            response = client.models.generate_content(
+                model=MODEL_NAME,
+                contents=prompt
+            )
 
-        # Temporary diagnostic message for chatbot testing.
-        return (
-            "REPLYZO GEMINI ERROR\n\n"
-            f"Error Type: {error_type}\n\n"
-            f"Error Details: {error_details[:1000]}"
-        )
+            answer = response.text
+
+            if answer and answer.strip():
+                print("Gemini response successful.")
+                return answer.strip()
+
+            print("Gemini returned an empty response.")
+            return None
+
+        except Exception as error:
+
+            error_type = type(error).__name__
+
+            print(
+                f"Gemini API error on attempt {attempt}: "
+                f"{error_type}"
+            )
+
+            if is_temporary_error(error) and attempt < MAX_RETRIES:
+
+                wait_seconds = 2 ** attempt
+
+                print(
+                    f"Temporary error. Retrying in "
+                    f"{wait_seconds} seconds..."
+                )
+
+                time.sleep(wait_seconds)
+                continue
+
+            # Do not expose API keys or internal error details
+            # to the customer.
+            print("Gemini request failed. Fallback will be used.")
+            return None
+
+    return None
