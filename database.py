@@ -11,13 +11,40 @@ def load_products():
 
     try:
         df = pd.read_csv(DATA_FILE)
+
         df["Product_Name"] = df["Product_Name"].astype(str)
-        df["Price"] = pd.to_numeric(df["Price"], errors="coerce").fillna(0)
-        df["Stock"] = pd.to_numeric(df["Stock"], errors="coerce").fillna(0)
+        df["Price"] = pd.to_numeric(
+            df["Price"], errors="coerce"
+        ).fillna(0)
+
+        df["Stock"] = pd.to_numeric(
+            df["Stock"], errors="coerce"
+        ).fillna(0)
+
         return df
+
     except Exception as e:
         print("Database Error:", e)
         return pd.DataFrame()
+
+
+def save_products(df):
+    try:
+        os.makedirs(
+            os.path.dirname(DATA_FILE),
+            exist_ok=True
+        )
+
+        temp_file = DATA_FILE + ".tmp"
+
+        df.to_csv(temp_file, index=False)
+        os.replace(temp_file, DATA_FILE)
+
+        return True
+
+    except Exception as e:
+        print("Save Products Error:", e)
+        return False
 
 
 def search_product(keyword):
@@ -30,7 +57,8 @@ def search_product(keyword):
 
     return df[
         df["Product_Name"].str.lower().str.contains(
-            keyword, na=False
+            keyword,
+            na=False
         )
     ]
 
@@ -45,6 +73,7 @@ def get_total_products():
 
 def get_total_stock():
     df = load_products()
+
     return int(df["Stock"].sum()) if not df.empty else 0
 
 
@@ -58,8 +87,10 @@ def get_stock_status(product_name):
 
     if stock == 0:
         return "Out of Stock"
+
     elif stock <= 10:
         return "Low Stock"
+
     return "Available"
 
 
