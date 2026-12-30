@@ -41,9 +41,9 @@ except Exception:
     TRAINING_AVAILABLE = False
 
 
-# =========================================================
+# ==================================================
 # CONFIGURATION
-# =========================================================
+# ==================================================
 
 st.set_page_config(
     page_title="REPLYZO AI ASSISTANT",
@@ -81,9 +81,9 @@ st.markdown(
 )
 
 
-# =========================================================
+# ==================================================
 # SESSION STATE
-# =========================================================
+# ==================================================
 
 DEFAULT_STATE = {
     "owner": None,
@@ -98,9 +98,9 @@ for key, value in DEFAULT_STATE.items():
         st.session_state[key] = value
 
 
-# =========================================================
+# ==================================================
 # GENERAL HELPERS
-# =========================================================
+# ==================================================
 
 def money(value):
     try:
@@ -333,9 +333,9 @@ elif df.empty and not st.session_state.owner:
     st.info("This supermarket has not added products yet.")
 
 
-# =========================================================
+# ==================================================
 # PRODUCT / CART LOGIC
-# =========================================================
+# ==================================================
 
 def product_by_id(product_id):
     if df.empty:
@@ -465,9 +465,9 @@ def create_order(customer_name, mobile, address, payment_method):
     return order
 
 
-# =========================================================
+# ==================================================
 # CHATBOT
-# =========================================================
+# ==================================================
 
 def build_product_context():
     return [
@@ -626,9 +626,9 @@ def chatbot_response(question):
     )
 
 
-# =========================================================
+# ==================================================
 # OWNER FUNCTIONS
-# =========================================================
+# ==================================================
 
 def make_qr_image(store_id):
     import qrcode
@@ -667,6 +667,60 @@ def owner_registration_page():
                 st.error(str(error))
             except Exception as error:
                 st.error(f"Registration failed: {error}")
+
+def generate_owner_qr(supermarket_id):
+    try:
+        import qrcode
+        from io import BytesIO
+
+        folder = os.path.join(
+            DATA_DIR,
+            "supermarkets",
+            supermarket_id
+        )
+        os.makedirs(folder, exist_ok=True)
+
+        qr_url = (
+            WEBSITE_URL
+            + "?supermarket="
+            + supermarket_id
+        )
+
+        qr = qrcode.QRCode(
+            version=None,
+            error_correction=qrcode.constants.ERROR_CORRECT_H,
+            box_size=12,
+            border=4
+        )
+
+        qr.add_data(qr_url)
+        qr.make(fit=True)
+
+        qr_image = qr.make_image(
+            fill_color="black",
+            back_color="white"
+        )
+
+        pil_image = qr_image.get_image()
+
+        buffer = BytesIO()
+        pil_image.save(buffer, format="PNG")
+        qr_bytes = buffer.getvalue()
+
+        qr_path = os.path.join(folder, "qr_code.png")
+
+        with open(qr_path, "wb") as file:
+            file.write(qr_bytes)
+
+        return qr_path, qr_url
+
+    except Exception as error:
+        st.error(f"QR generation error: {error}")
+        return None, None
+
+
+# OWNER LOGIN / REGISTRATION PAGE
+# ==================================================
 
 
 def owner_login_page():
@@ -851,9 +905,9 @@ def owner_qr_page(store_id, store):
         st.error(f"QR generation failed: {error}")
 
 
-# =========================================================
+# ==================================================
 # CUSTOMER UI
-# =========================================================
+# ==================================================
 
 def display_product_card(product, store_id, key_prefix):
     image_path = product_image_path(product, store_id, IS_LEGACY)
@@ -1006,9 +1060,9 @@ def customer_chat_page():
         st.session_state.messages.append(assistant_message)
 
 
-# =========================================================
+# ==================================================
 # ROUTING
-# =========================================================
+# ==================================================
 
 def show_public_landing():
     st.markdown('<div class="rz-title">REPLYZO AI ASSISTANT</div>', unsafe_allow_html=True)
