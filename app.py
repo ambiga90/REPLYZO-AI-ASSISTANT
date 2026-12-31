@@ -632,16 +632,35 @@ def chatbot_response(question):
 
 def make_qr_image(store_id):
     import qrcode
+    from io import BytesIO
+
     url = f"{WEBSITE_URL}?supermarket={store_id}"
+
     qr = qrcode.QRCode(
         version=None,
         error_correction=qrcode.constants.ERROR_CORRECT_H,
         box_size=10,
         border=4,
     )
+
     qr.add_data(url)
     qr.make(fit=True)
-    return qr.make_image(fill_color="black", back_color="white"), url
+
+    qr_image = qr.make_image(
+        fill_color="black",
+        back_color="white"
+    )
+
+    pil_image = (
+        qr_image.get_image()
+        if hasattr(qr_image, "get_image")
+        else qr_image
+    )
+
+    buffer = BytesIO()
+    pil_image.save(buffer, format="PNG")
+
+    return buffer.getvalue(), url
 
 
 def owner_registration_page():
@@ -717,6 +736,7 @@ def generate_owner_qr(supermarket_id):
     except Exception as error:
         st.error(f"QR generation error: {error}")
         return None, None
+
 
 
 # OWNER LOGIN / REGISTRATION PAGE
@@ -886,21 +906,25 @@ def owner_orders_page(store_id):
 
 def owner_qr_page(store_id, store):
     st.title("📱 Your Supermarket QR Code")
+
     try:
-        qr_image, url = make_qr_image(store_id)
-        st.image(qr_image, width=300)
+        qr_bytes, url = make_qr_image(store_id)
+
+        st.image(qr_bytes, width=300)
         st.code(url)
-        import io
-        buffer = io.BytesIO()
-        qr_image.save(buffer, format="PNG")
+
         st.download_button(
             "Download Supermarket QR",
-            data=buffer.getvalue(),
+            data=qr_bytes,
             file_name=f"{store_id}_QR.png",
             mime="image/png",
             use_container_width=True,
         )
-        st.success("Scan this QR code to open this supermarket's customer page.")
+
+        st.success(
+            "Scan this QR code to open this supermarket's customer page."
+        )
+
     except Exception as error:
         st.error(f"QR generation failed: {error}")
 
