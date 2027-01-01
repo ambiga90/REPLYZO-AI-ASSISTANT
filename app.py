@@ -574,6 +574,78 @@ def chatbot_response(question):
                 )
             return "Type YES to confirm or CANCEL to stop."
 
+
+    # ==================================================
+    # REPLYZO AND SUPERMARKET IDENTITY
+    # ==================================================
+
+    store = ACTIVE_STORE or {}
+    store_name = str(store.get("supermarket_name") or "").strip()
+    store_address = str(store.get("address") or "").strip()
+    is_tamil = any("\\u0B80" <= char <= "\\u0BFF" for char in text)
+
+    # Supermarket identity
+    store_questions = [
+        "which supermarket", "what supermarket",
+        "which store", "store name", "supermarket name",
+        "nee entha supermarket", "entha supermarket",
+        "ithu enna supermarket", "entha kadai", "kadai peru"
+    ]
+
+    if any(q in normalized for q in store_questions):
+        if not store_name:
+            return "Supermarket details are unavailable."
+        if is_tamil:
+            answer = f"நீங்கள் இப்போது {store_name} சூப்பர் மார்க்கெட்டுடன் இணைந்துள்ளீர்கள்."
+            if store_address:
+                answer += f" முகவரி: {store_address}"
+            return answer
+        if any(x in normalized for x in ["nee", "entha", "kadai"]):
+            return f"Neenga ippo {store_name} supermarket-la connected irukkinga."
+        return f"You are currently connected to {store_name}. Address: {store_address}" if store_address else f"You are currently connected to {store_name}."
+
+    # Creator identity
+    creator_questions = [
+        "who created you", "who made you",
+        "who developed you", "who built you",
+        "who is your creator", "who is your developer",
+        "onna uruvakatnathu yaru", "unna uruvakanathu yaru",
+        "unna uruvakiyathu yaru", "unnai uruvakkiyathu yaar",
+        "unna create pannathu yaru", "yaaru create pannanga",
+        "yaaru create pannathu"
+    ]
+
+    if any(q in normalized for q in creator_questions):
+        if is_tamil:
+            return "என்னை REPLYZO நிறுவனம் உருவாக்கியது."
+        if any(x in normalized for x in ["unna", "onna", "yaru", "yaar"]):
+            return "Ennai REPLYZO company create pannanga."
+        return "I was created by REPLYZO company."
+
+    # REPLYZO CEO and Founder
+    if any(x in normalized.split() for x in ["ceo", "founder"]) or "chief executive officer" in normalized:
+        if is_tamil:
+            return "REPLYZO நிறுவனத்தின் நிறுவனர் மற்றும் CEO அம்பிகா."
+        if any(x in normalized for x in ["yaru", "yaar", "onoda", "unoda"]):
+            return "REPLYZO-oda Founder & CEO Ambiga."
+        return "The Founder and CEO of REPLYZO is Ambiga."
+
+    # Creation date
+    created_questions = [
+        "when were you created", "when was this chatbot created",
+        "when was replyzo created", "when did you start",
+        "your creation date", "created date",
+        "eppo create pannanga", "eppo uruvakina",
+        "nee eppo vandha"
+    ]
+
+    if any(q in normalized for q in created_questions):
+        if is_tamil:
+            return "நான் டிசம்பர் 2026-ல் உருவாக்கப்பட்டேன்."
+        if any(x in normalized for x in ["eppo", "nee"]):
+            return "Naan December 2026-la create pannen."
+        return "I was created in December 2026."
+
     if any(word in normalized for word in ["hello", "hi", "hey", "vanakkam", "வணக்கம்"]):
         return f"Vanakkam! Welcome to {ACTIVE_STORE.get('supermarket_name', 'REPLYZO')}. Ask me about products, prices, stock, offers or checkout."
     if any(word in normalized for word in ["show cart", "view cart", "my cart", "cart details"]):
