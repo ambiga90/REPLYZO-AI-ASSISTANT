@@ -513,11 +513,81 @@ def checkout_chat_start():
     return "Let's place your order. Please enter your name."
 
 
+def replyzo_identity_response(question):
+    """Return fixed REPLYZO company identity answers before other chatbot flows."""
+    original = str(question or "").strip().lower()
+    normalized = normalize_text(original)
+    tamil_script = any("\u0B80" <= char <= "\u0BFF" for char in original)
+
+    # Check date questions first so "when was REPLYZO created?" is not
+    # mistaken for a general creator question.
+    date_terms = [
+        "when founded", "when was it founded", "when was replyzo founded",
+        "when created", "when was it created", "when was replyzo created",
+        "when did replyzo start", "when did you create", "when was replyzo started",
+        "what year", "which year", "founded when", "year founded",
+        "eppo", "eppothu", "eppodhu", "entha year", "entha varusham",
+        "entha aandu", "endha varusham", "endha aandu",
+        "எப்போது", "எப்பொழுது", "எப்போ", "எந்த வருடம்", "எந்த வருஷம்",
+        "எந்த ஆண்டு", "எந்த ஆண்டில்", "உருவாக்கிய ஆண்டு", "தொடங்கிய ஆண்டு",
+    ]
+    asks_date = any(term in original or term in normalized for term in date_terms)
+    if asks_date:
+        if tamil_script:
+            return "REPLYZO நிறுவனம் டிசம்பர் 2026-ல் உருவாக்கப்பட்டது."
+        if any(term in normalized for term in ["eppo", "eppothu", "eppodhu", "varusham", "aandu"]):
+            return "REPLYZO December 2026-la உருவாக்கப்பட்டது."
+        return "REPLYZO was founded in December 2026."
+
+    # CEO / leadership identity.
+    ceo_terms = [
+        "ceo", "chief executive", "chief executive officer", "தலைமை நிர்வாகி",
+        "தலைமை செயல் அதிகாரி", "நிறுவனத்தின் தலைவர்", "யார் ceo", "யாரு ceo",
+        "thalaimai nirvagi", "thalaimai seyal adhikari",
+    ]
+    asks_ceo = any(term in original or term in normalized for term in ceo_terms)
+    if asks_ceo:
+        if tamil_script:
+            return "REPLYZO நிறுவனத்தின் CEO அம்பிகா L. (Ambiga L.) ஆவார்."
+        if any(term in normalized for term in ["yaaru", "yaru", "yaar", "thalaimai"]):
+            return "REPLYZO-வின் CEO Ambiga L. ஆவார்."
+        return "The CEO of REPLYZO is Ambiga L."
+
+    # Creator / developer identity. Keep this separate from the CEO answer.
+    creator_terms = [
+        "who created", "who made", "who built", "who developed",
+        "who is the creator", "who is your creator", "who is your developer",
+        "created by whom", "made by whom", "creator of", "developer of",
+        "யார் உருவாக்கின", "யார் உருவாக்கியது", "யார் உருவாக்கினார்",
+        "யார் உருவாக்கினார்கள்", "உன்னை யார்", "உங்களை யார்",
+        "யார் செய்த", "யார் தயாரித்த", "உருவாக்கியது யார்",
+        "yaaru create", "yaru create", "yaar create", "yaaru made",
+        "yaru made", "yaar made", "yaaru uruvakk", "yaru uruvakk",
+        "yaar uruvakk", "yaaru senja", "yaru senja", "yaar senja",
+        "who created you", "who made you", "who developed you",
+    ]
+    asks_creator = any(term in original or term in normalized for term in creator_terms)
+    if asks_creator:
+        if tamil_script:
+            return "இந்த AI Chatbot-ஐ உருவாக்கியது REPLYZO நிறுவனம்."
+        if any(term in normalized for term in ["yaaru", "yaru", "yaar", "uruvakk", "senja"]):
+            return "இந்த AI Chatbot-ஐ உருவாக்கியது REPLYZO நிறுவனம்."
+        return "This AI chatbot was created by REPLYZO."
+
+    return None
+
+
 def chatbot_response(question):
     text = str(question).strip()
     normalized = normalize_text(text)
     if not text:
         return "Please enter your question."
+
+    # Fixed company identity answers must take priority over checkout, product
+    # matching, and the external AI fallback so they remain consistent.
+    identity_answer = replyzo_identity_response(text)
+    if identity_answer:
+        return identity_answer
 
     pending = st.session_state.pending_chat_order
     if pending:
@@ -573,78 +643,6 @@ def chatbot_response(question):
                     "Payment is demo-only; no money was collected."
                 )
             return "Type YES to confirm or CANCEL to stop."
-
-
-    # ==================================================
-    # REPLYZO AND SUPERMARKET IDENTITY
-    # ==================================================
-
-    store = ACTIVE_STORE or {}
-    store_name = str(store.get("supermarket_name") or "").strip()
-    store_address = str(store.get("address") or "").strip()
-    is_tamil = any("\\u0B80" <= char <= "\\u0BFF" for char in text)
-
-    # Supermarket identity
-    store_questions = [
-        "which supermarket", "what supermarket",
-        "which store", "store name", "supermarket name",
-        "nee entha supermarket", "entha supermarket",
-        "ithu enna supermarket", "entha kadai", "kadai peru"
-    ]
-
-    if any(q in normalized for q in store_questions):
-        if not store_name:
-            return "Supermarket details are unavailable."
-        if is_tamil:
-            answer = f"நீங்கள் இப்போது {store_name} சூப்பர் மார்க்கெட்டுடன் இணைந்துள்ளீர்கள்."
-            if store_address:
-                answer += f" முகவரி: {store_address}"
-            return answer
-        if any(x in normalized for x in ["nee", "entha", "kadai"]):
-            return f"Neenga ippo {store_name} supermarket-la connected irukkinga."
-        return f"You are currently connected to {store_name}. Address: {store_address}" if store_address else f"You are currently connected to {store_name}."
-
-    # Creator identity
-    creator_questions = [
-        "who created you", "who made you",
-        "who developed you", "who built you",
-        "who is your creator", "who is your developer",
-        "onna uruvakatnathu yaru", "unna uruvakanathu yaru",
-        "unna uruvakiyathu yaru", "unnai uruvakkiyathu yaar",
-        "unna create pannathu yaru", "yaaru create pannanga",
-        "yaaru create pannathu"
-    ]
-
-    if any(q in normalized for q in creator_questions):
-        if is_tamil:
-            return "என்னை REPLYZO நிறுவனம் உருவாக்கியது."
-        if any(x in normalized for x in ["unna", "onna", "yaru", "yaar"]):
-            return "Ennai REPLYZO company create pannanga."
-        return "I was created by REPLYZO company."
-
-    # REPLYZO CEO and Founder
-    if any(x in normalized.split() for x in ["ceo", "founder"]) or "chief executive officer" in normalized:
-        if is_tamil:
-            return "REPLYZO நிறுவனத்தின் நிறுவனர் மற்றும் CEO அம்பிகா."
-        if any(x in normalized for x in ["yaru", "yaar", "onoda", "unoda"]):
-            return "REPLYZO-oda Founder & CEO Ambiga."
-        return "The Founder and CEO of REPLYZO is Ambiga."
-
-    # Creation date
-    created_questions = [
-        "when were you created", "when was this chatbot created",
-        "when was replyzo created", "when did you start",
-        "your creation date", "created date",
-        "eppo create pannanga", "eppo uruvakina",
-        "nee eppo vandha"
-    ]
-
-    if any(q in normalized for q in created_questions):
-        if is_tamil:
-            return "நான் டிசம்பர் 2026-ல் உருவாக்கப்பட்டேன்."
-        if any(x in normalized for x in ["eppo", "nee"]):
-            return "Naan December 2026-la create pannen."
-        return "I was created in December 2026."
 
     if any(word in normalized for word in ["hello", "hi", "hey", "vanakkam", "வணக்கம்"]):
         return f"Vanakkam! Welcome to {ACTIVE_STORE.get('supermarket_name', 'REPLYZO')}. Ask me about products, prices, stock, offers or checkout."
@@ -704,35 +702,16 @@ def chatbot_response(question):
 
 def make_qr_image(store_id):
     import qrcode
-    from io import BytesIO
-
     url = f"{WEBSITE_URL}?supermarket={store_id}"
-
     qr = qrcode.QRCode(
         version=None,
         error_correction=qrcode.constants.ERROR_CORRECT_H,
         box_size=10,
         border=4,
     )
-
     qr.add_data(url)
     qr.make(fit=True)
-
-    qr_image = qr.make_image(
-        fill_color="black",
-        back_color="white"
-    )
-
-    pil_image = (
-        qr_image.get_image()
-        if hasattr(qr_image, "get_image")
-        else qr_image
-    )
-
-    buffer = BytesIO()
-    pil_image.save(buffer, format="PNG")
-
-    return buffer.getvalue(), url
+    return qr.make_image(fill_color="black", back_color="white"), url
 
 
 def owner_registration_page():
@@ -808,7 +787,6 @@ def generate_owner_qr(supermarket_id):
     except Exception as error:
         st.error(f"QR generation error: {error}")
         return None, None
-
 
 
 # OWNER LOGIN / REGISTRATION PAGE
@@ -978,25 +956,21 @@ def owner_orders_page(store_id):
 
 def owner_qr_page(store_id, store):
     st.title("📱 Your Supermarket QR Code")
-
     try:
-        qr_bytes, url = make_qr_image(store_id)
-
-        st.image(qr_bytes, width=300)
+        qr_image, url = make_qr_image(store_id)
+        st.image(qr_image, width=300)
         st.code(url)
-
+        import io
+        buffer = io.BytesIO()
+        qr_image.save(buffer, format="PNG")
         st.download_button(
             "Download Supermarket QR",
-            data=qr_bytes,
+            data=buffer.getvalue(),
             file_name=f"{store_id}_QR.png",
             mime="image/png",
             use_container_width=True,
         )
-
-        st.success(
-            "Scan this QR code to open this supermarket's customer page."
-        )
-
+        st.success("Scan this QR code to open this supermarket's customer page.")
     except Exception as error:
         st.error(f"QR generation failed: {error}")
 
