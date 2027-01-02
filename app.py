@@ -702,17 +702,27 @@ def chatbot_response(question):
 
 def make_qr_image(store_id):
     import qrcode
+
     url = f"{WEBSITE_URL}?supermarket={store_id}"
+
     qr = qrcode.QRCode(
         version=None,
         error_correction=qrcode.constants.ERROR_CORRECT_H,
         box_size=10,
         border=4,
     )
+
     qr.add_data(url)
     qr.make(fit=True)
-    return qr.make_image(fill_color="black", back_color="white"), url
 
+    qr_image = qr.make_image(
+        fill_color="black",
+        back_color="white"
+    )
+
+    pil_image = qr_image.get_image()
+
+    return pil_image, url
 
 def owner_registration_page():
     st.title("🏪 Register Your Supermarket")
